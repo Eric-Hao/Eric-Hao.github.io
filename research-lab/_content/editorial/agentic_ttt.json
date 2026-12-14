@@ -1,36 +1,36 @@
 {
   "key": "agentic_ttt",
   "title": "aTTT: adapting agents with repetition-weighted updates",
-  "standfirst": "Updating an agent during a task can reinforce the very behavior that made it stall. aTTT reduces the training weight of repeated text while retaining new evidence.",
-  "thesis": "Episode-local adaptation can help a capable agent maintain progress when repeated trajectory text receives less training weight.",
+  "standfirst": "Every failed turn gives an agent more training data about the mistake it just made. How much of that experience should it keep?",
+  "thesis": "Discounting familiar phrases during an episode improved household task completion even against an agent that trained just as often on the same kind of experience.",
   "source": {
     "label": "Original research paper",
-    "url": "https://arxiv.org/abs/2607.03441",
+    "url": "https://arxiv.org/abs/2607.03441v1",
     "kind": "paper"
   },
   "sections": [
     {
       "id": "loop",
-      "title": "Learning inside an action loop",
+      "title": "A remarkably teachable mistake",
       "paragraphs": [
-        "An agent finds two bars of soap, picks up one, and then tries to pick up the other. The environment rejects that action. Instead of delivering the first bar to the garbage can, the agent puts it down, picks up the second, and repeats. In the paper’s ALFWorld case study, this loop consumes the remaining action budget. The information needed to finish the task was already available; the agent failed to keep using it.",
-        "This is the problem Agentic Test-Time Training, or aTTT, addresses. Test-time training means changing a model’s parameters while it handles a new input. Here, the input is a growing interaction with an environment. Each action helps create the data for the next update, and each update changes the actions that follow. That coupling can reinforce useful discoveries. It can also teach the model to become more committed to its own failed routine.",
-        "The authors frame the goal narrowly: preserve competence during a long episode, rather than acquire an unfamiliar capability from scratch. Their experiments support that distinction. A model that barely understands the action interface has little useful behavior to stabilize, while a strong model completing a short task may not need adaptation at all."
+        "On move eight of a text-based ALFWorld game, a household agent tries to pick up a second bar of soap. Nothing happens. It needs to put both bars in the garbage can, but the first is still in its hand. Returning the first bar to the counter would let it pick up the second. It could spend its entire 50-move allowance trading bars without making a single delivery.",
+        "For anyone training an agent during a task, the first failed pickup and the last present a peculiar difficulty. Both document a constraint on what the agent can do. By the last attempt, the record also contains plenty of practice in choosing the action that keeps it stuck.",
+        "Which parts of that record would it help the agent to predict more accurately next time?"
       ],
       "intro": true
     },
     {
       "id": "update",
-      "title": "An episode-private adapter",
+      "title": "The agent helps write its own lesson",
       "paragraphs": [
-        "aTTT leaves the base model shared and gives each active episode its own low-rank adapter, a small trainable addition to the model’s weights. By default, the system updates this adapter every five agent steps, using two gradient steps. It retains the adapter during the episode and resets it before the next task. Consequently, the reported gains do not depend on carrying knowledge from earlier benchmark instances into later ones.",
-        "The paper compares three sources of update text. Self uses the agent’s latest reasoning and action. Env uses the latest environment observation. Summary uses a separate model call to compress the trajectory into a progress note. Self and Env train only on the newest step, not the entire history. This avoids repeatedly replaying the early trajectory, although similar actions or observations can still recur.",
-        "All three sources use next-token prediction rather than a reward for solving the task. This is an important limitation and an important practical advantage: no hidden answer or successful demonstration is needed, but predicting the trajectory accurately is not the same objective as making progress. The method therefore needs a way to limit harmful self-reinforcement."
+        "In Figure 2, follow the path from the current interaction to the parameters used on the next turn. Every five moves, the researchers take two gradient steps on a next-token prediction task. A rank-8 LoRA adapter holds the changes for the duration of the game. The underlying model stays frozen. Starting another game clears the adapter and the history of what it has studied.",
+        "The researchers tried letting the agent rehearse its latest reasoning and action, called Self, or the latest verbatim response from the environment, called Env. A third option, Summary, buys an extra call to the base model to write a progress report covering the whole attempt.",
+        "Even the environment can supply a biased lesson. Staying at the counter guarantees more descriptions of the counter. No demonstration or success reward tells the learner how much better it would be to see the bin."
       ],
       "figure": {
         "src": "images/source/agentic_ttt-1.webp",
         "alt": "An episode produces text, which is repetition-weighted before updating a private adapter.",
-        "caption": "Figure 2: the adapter sits inside the interaction loop. New observations can affect later actions through weight updates, not just through the prompt.",
+        "caption": "Figure 2. Trace the two inputs to the loss calculation. The current interaction supplies the words to predict, while earlier updates determine how strongly each prediction affects the adapter used on later turns.",
         "sourceLabel": "Paper, Figure 2",
         "sourceUrl": "https://arxiv.org/abs/2607.03441"
       },
@@ -38,28 +38,28 @@
     },
     {
       "id": "weights",
-      "title": "Token weights from prior exposure",
+      "title": "A familiar room with one new object",
       "paragraphs": [
-        "A simple safeguard would discard any update that resembles an earlier one. That is the paper’s sequence-filter baseline. Its weakness is granularity: a mostly repetitive observation can still contain a new object, location, or test result. Throwing away the whole update loses that information along with the redundant material.",
-        "aTTT instead counts how often short token sequences have occurred in previous updates from this episode. For each token, it finds the largest prior count among the n-grams containing that token. Its loss weight becomes one divided by one plus that count, with a minimum of 0.05. Previously unseen spans retain weight one. The default uses three-token sequences.",
-        "For example, a span encountered three times previously receives weight 0.25, while a newly observed filename can retain full weight if its surrounding n-grams are new. This is an illustration of the weighting rule, not a claim that the filter understands filenames or detects factual correctness. It measures textual exposure. It neither verifies that new information is useful nor guarantees that repeated information is unimportant."
+        "Suppose a description of the counter changes just enough to reveal an unfamiliar object. A simple way to avoid rehearsing old material would be to compare the words in that description with those in each previous update. The paper tries this, measuring overlap as the size of the intersection divided by the size of the union of the two word sets. If one minus the largest overlap falls below 0.5, the entire update goes, including the discovery.",
+        "Agentic Test-Time Training, or aTTT, makes a finer decision. At position $j$ in update $k$, look at every group of three consecutive tokens containing that position. Count occurrences of each group in the concatenated text of earlier updates. The largest count becomes $f_k(j)$ in the expression below.",
+        "Suppose the three groups covering one token have appeared zero, one and three times. The largest count is three, so this token gets a weight of 0.25. Unseen surroundings earn full weight. The floor of 0.05 keeps even familiar passages in play. Dividing the weighted loss by the full sequence length lets an uneventful observation contribute less overall. Only afterward does the current text enter the history."
       ],
       "equation": "w_{k,j}=\\max\\left(0.05,\\frac{1}{1+f_k(j)}\\right)"
     },
     {
       "id": "results",
-      "title": "Success rates across models and task horizons",
+      "title": "What another round of training buys",
       "paragraphs": [
-        "The evaluation uses 140 ALFWorld household tasks with a 50-step budget, and a 150-instance SWE-bench Lite subset with a mini-swe-agent scaffold and up to 150 bash calls per issue. Results are means over three seeds, reported with standard errors. The software results therefore describe this subset and scaffold, not an unrestricted evaluation of every SWE-bench Lite instance.",
-        "On ALFWorld, Qwen3.5-9B rises from 50.7% success without adaptation to 55.7% with Self-based aTTT. Unfiltered Self training reaches 53.1%, while filtering entire updates reaches 53.8%. The comparison isolates a useful contribution from token weighting beyond simply adding online training. Gemma-3-12B benefits most from Summary, reaching 26.7% against a 22.4% baseline. There is no single best update source across models.",
-        "On SWE-bench Lite, Summary-based aTTT raises Qwen3.5-27B from 57.8% to 62.7%. The same model gains little on the shorter ALFWorld episodes, where the authors describe it as already relatively stable. Qwen3.5-9B rises from 35.6% to 38.4% on the software subset. The paper labels that gain 2.9 points; the displayed rounded values differ by 2.8, so the rates are the less ambiguous quantities to report."
+        "The useful comparison in Table 1 holds the model, source of experience and update schedule fixed. On 140 ALFWorld games with immediate feedback, Qwen3.5-9B completed 50.7% using ReAct alone. Training on Self brought it to 53.1%. Discounting repeated phrases raised that to 55.7%, another 2.6 percentage points. Dropping entire updates yielded 53.8%.",
+        "The smaller Qwen3.5-4B gives a different answer to the question of what to keep. Env sequence filtering gained 3.6 percentage points over the 1.9% baseline, reaching 5.5%. Token weighting on Env reached 4.5%. Summary was the best token-weighted row at 4.8%, a gain of 2.9 points. The largest gain for this model belongs to the coarser filter.",
+        "Software repair offers a test with a longer wait for verification. On 150 SWE-bench Lite issues, mini-swe-agent had up to 150 bash calls per issue. Summary aTTT raised Qwen3.5-27B resolution from 57.8% to 62.7%. Table 2 lacks an unweighted Summary comparison. For 9B the displayed rates differ by 2.8 points, although the table prints 2.9, possibly owing to rounding."
       ],
       "table": {
-        "caption": "Selected author-reported success rates, mean ± standard error over three seeds.",
+        "caption": "Selected completion rates on household games and issue resolution rates on software tasks. Higher values are better.",
         "headers": [
-          "Benchmark and model",
+          "Evaluation and model",
           "No adaptation",
-          "aTTT"
+          "Token weighting · source"
         ],
         "rows": [
           [
@@ -78,65 +78,139 @@
             "62.7 ± 1.0% · Summary"
           ]
         ],
-        "note": "Tables 1–2. Update sources differ; these are selected settings, not one universal configuration."
+        "note": "Tables 1 and 2 report means and standard errors over three seeds. The household baseline uses ReAct. The software comparison covers 150 issues and reports only the unadapted and Summary-based aTTT conditions."
       }
     },
     {
       "id": "diagnostics",
-      "title": "Policy drift and repeated actions",
+      "title": "What happened on move nine",
       "paragraphs": [
-        "The diagnostics are consistent with the proposed mechanism. On failed episodes, unrestricted online training moves the adapted policy much farther from the base model. Token reweighting holds the reported divergence below 0.5 in the plotted diagnostic, while unfiltered training eventually exceeds 2.0. In paired cases where aTTT rescues a failure under the same seed, repetition separates later in the episode and the successful runs finish sooner.",
-        "These are informative subsets, not a causal proof that repetition itself creates every failure. Selecting rescued trajectories naturally highlights cases favorable to the intervention. Repetition can also be legitimate: running the same test after a code change may be exactly the right action. The stronger evidence is the controlled comparison between identical update schedules with different loss weighting, coupled with the domain-dependent results."
+        "On move nine in the soap game, the adapted 9B agent headed for the garbage can and the unadapted agent put the bar back on the counter. Appendix G, Figure 10 follows the consequences. The adapted agent delivered the bars on moves 10 and 14. Its counterpart ran out of moves.",
+        "One explanation for the gains might be that weighting simply keeps the model close to its original predictions. On failed games, the left panel of Figure 6 shows that skipping updates kept predictions closest by KL divergence. That strategy came second in the 9B Self comparison.",
+        "On the right, repeated reasoning and actions look similar over the first ten moves and separate after step 21. The authors see evidence of a skill surviving a long interaction. This panel selects same-seed games that adaptation rescued. It excludes games where adaptation spoiled a success."
       ],
       "figure": {
         "src": "images/source/agentic_ttt-2.webp",
         "alt": "Two plots compare adapter drift and repeated text under filtered and unfiltered adaptation.",
-        "caption": "Figure 6: unfiltered updates drift farther from the base policy on failed episodes. The rescued-pair plot is a diagnostic subset, not an average over all tasks.",
+        "caption": "Figure 6. On the left, skipping updates limits drift most. On the right, look for the late separation in repeated reasoning and action text. That panel includes only games that aTTT rescued under a matched seed.",
         "sourceLabel": "Paper, Figure 6",
         "sourceUrl": "https://arxiv.org/abs/2607.03441"
       }
     },
     {
       "id": "deployment",
-      "title": "Concurrent adaptation and serving cost",
+      "title": "How much practice fits between moves",
       "paragraphs": [
-        "The serving implementation runs 16 episodes concurrently, shares the frozen base model, and hot-swaps private adapters through vLLM’s runtime LoRA API. On the reported Qwen3.5-9B ALFWorld workload, 140 episodes take 28.3 minutes with concurrent aTTT, compared with 14.6 minutes without it and 186 minutes with sequential adaptation. The 1.9× wall-clock figure is therefore a measured configuration, not a general cost multiplier for every model or workload.",
-        "The remaining choices are specific to the adaptation loop: which text to train on, how to distinguish useful repetition from a stalled routine, and when the success gain justifies the extra serving cost. The weighting rule measures exposure rather than task progress, so it cannot resolve those choices by itself. Within the tested settings, it provides a simple safeguard that helps selective weight updates stabilize an already-capable agent."
+        "Updating after every move brought 9B Self completion down to 51.0%. Every tenth move yielded 54.5%, close to the five-move result. The study gives no separate timings for these schedules.",
+        "For the 140 games, sharing a frozen model across 16 concurrent episodes in vLLM brought elapsed adaptation time down from 186 minutes sequentially to 28.3 minutes. Without training the games took 14.6 minutes. Separate GPUs trained the adapters, leaving total compute cost open.",
+        "On these household tasks, the 9B agent did better with five moves between updates than with an update after every move. The soap game suggests why a little restraint can help. One failed pickup gives the agent a clue about what it can carry. Each repetition of that clue is worth a little less training time."
       ]
     }
   ],
   "references": [
     {
-      "label": "Read the paper",
-      "url": "https://arxiv.org/abs/2607.03441"
+      "label": "Read the version discussed here (arXiv 2607.03441v1)",
+      "url": "https://arxiv.org/abs/2607.03441v1"
     }
   ],
   "evidence": [
     {
-      "claim": "Episode-private rank-8 LoRA, K=5, two gradient steps, trigram weighting and floor 0.05",
-      "location": "§3.3; Appendix C, p.14",
-      "source": "https://arxiv.org/abs/2607.03441"
+      "claim": "In ALFWorld game 100, both Qwen3.5-9B runs find soapbars 1 and 4, take bar 1 at step 7 and fail to take bar 4 at step 8. At step 9 the unadapted agent returns bar 1 to the counter while aTTT heads to the garbage can. The former fails at 50 steps and the latter delivers the bars at steps 10 and 14.",
+      "location": "Appendix G, Figure 10, p. 15.",
+      "source": "https://arxiv.org/pdf/2607.03441v1"
     },
     {
-      "claim": "ALFWorld results and three-seed standard errors",
-      "location": "Table 1, p.7",
-      "source": "https://arxiv.org/abs/2607.03441"
+      "claim": "An action influences subsequent observations and training text. The online objective predicts the next token from episode text without a task-success reward or solved demonstration.",
+      "location": "Section 3.1, equations 1–5, and Section 3.2, p. 4. Section 4.2, p. 7.",
+      "source": "https://arxiv.org/pdf/2607.03441v1"
     },
     {
-      "claim": "150-instance SWE-bench Lite subset and 150-call budget",
-      "location": "Appendix B, p.13; Table 2, p.7",
-      "source": "https://arxiv.org/abs/2607.03441"
+      "claim": "Figure 2 routes current trajectory text and prior update history into a weighted loss. The episode-specific adapter changes subsequent actions while the shared base stays frozen.",
+      "location": "Figure 2 and Section 3.1, p. 4. Appendix A, Figure 8, p. 13.",
+      "source": "https://arxiv.org/pdf/2607.03441v1"
     },
     {
-      "claim": "28.3 versus 14.6 and 186 minutes",
-      "location": "Appendix A, Table 5, p.13",
-      "source": "https://arxiv.org/abs/2607.03441"
+      "claim": "Default LoRA rank is 8, with two gradient steps every five agent steps. Adapter state persists during one episode and resets between episodes.",
+      "location": "Section 4.1, p. 6. Appendix C, p. 14.",
+      "source": "https://arxiv.org/pdf/2607.03441v1"
     },
     {
-      "claim": "Soapbar failure loop versus 14-step completion",
-      "location": "Appendix G, Figure 10, p.15",
-      "source": "https://arxiv.org/abs/2607.03441"
+      "claim": "Self uses the latest reasoning and action, Env the latest verbatim observation, and Summary one additional base-model call to compress the trajectory into a progress note.",
+      "location": "Section 3.1, equations 3–5, p. 4. Appendix C, pp. 13–14.",
+      "source": "https://arxiv.org/pdf/2607.03441v1"
+    },
+    {
+      "claim": "Sequence filtering uses the maximum pairwise Jaccard similarity of whitespace-delimited word sets against previous updates. Novelty equals one minus similarity, and the skip threshold is 0.5.",
+      "location": "Section 3.2, equations 6–7, p. 5. Appendix C, p. 14.",
+      "source": "https://arxiv.org/pdf/2607.03441v1"
+    },
+    {
+      "claim": "At position j of update k, exposure is the maximum prior count of any covering trigram in concatenated earlier update text. The weight is the larger of 0.05 and 1 divided by one plus exposure. The weighted loss divides by sequence length, and history is extended afterward. Illustrative counts of 0, 1 and 3 yield a maximum of 3 and weight 0.25. Zero exposure yields 1.",
+      "location": "Section 3.3, equations 8–10, p. 5. Algorithm 1, lines 1–7, p. 6. Appendix C, p. 14.",
+      "source": "https://arxiv.org/pdf/2607.03441v1"
+    },
+    {
+      "claim": "ALFWorld uses 140 text household games, ReAct-style prompting, immediate feedback and a 50-step limit. Both benchmarks report mean success or resolution percentages with standard errors over three seeds.",
+      "location": "Section 4.1, p. 6. Tables 1–2, p. 7. Appendix B, p. 13.",
+      "source": "https://arxiv.org/pdf/2607.03441v1"
+    },
+    {
+      "claim": "For Qwen3.5-9B on ALFWorld, ReAct scores 50.7 ± 0.8%. Self scores 53.1 ± 1.9% unfiltered, 53.8 ± 1.7% with sequence filtering and 55.7 ± 1.4% with aTTT. The matched-schedule difference between weighted and unfiltered training is 2.6 percentage points.",
+      "location": "Section 4.1, compared methods, p. 6. Table 1, ReAct row and Self block, Qwen3.5-9B column, p. 7.",
+      "source": "https://arxiv.org/pdf/2607.03441v1"
+    },
+    {
+      "claim": "For Qwen3.5-4B, ReAct scores 1.9 ± 0.5%. Env sequence filtering scores 5.5 ± 0.5%, a 3.6-point gain. The token-weighted scores are Self 3.6 ± 1.1%, Env 4.5 ± 1.0% and Summary 4.8 ± 0.2%. Summary leads token weighting by gain over baseline at 2.9 points.",
+      "location": "Table 1, Qwen3.5-4B column, p. 7. Compare Table 3, Best signal and Best gain rows, p. 9.",
+      "source": "https://arxiv.org/pdf/2607.03441v1"
+    },
+    {
+      "claim": "Gemma-3-12B on ALFWorld scores 22.4 ± 0.6% with ReAct and 26.7 ± 0.6% with Summary aTTT.",
+      "location": "Table 1, Gemma-3-12B column, ReAct and Summary aTTT rows, p. 7.",
+      "source": "https://arxiv.org/pdf/2607.03441v1"
+    },
+    {
+      "claim": "The SWE-bench Lite evaluation uses 150 software issues, mini-swe-agent with bash, a 150-call budget per issue and deferred verification. Table 2 compares no adaptation with Summary aTTT and gives no unfiltered Summary arm.",
+      "location": "Section 4.3 and Table 2, p. 7. Appendix B, p. 13.",
+      "source": "https://arxiv.org/pdf/2607.03441v1"
+    },
+    {
+      "claim": "SWE-bench Lite Qwen3.5-27B resolution rises from 57.8 ± 0.6% to 62.7 ± 1.0%, a 4.9-point gain. Qwen3.5-9B rises from 35.6 ± 0.4% to 38.4 ± 0.6%. The displayed difference is 2.8 points and the printed gain is 2.9.",
+      "location": "Table 2 and Section 4.3, p. 7.",
+      "source": "https://arxiv.org/pdf/2607.03441v1"
+    },
+    {
+      "claim": "On failed episodes, later KL divergence from the base policy exceeds 2.0 with unfiltered training, stays below 0.5 with token weighting and is smallest with sequence filtering.",
+      "location": "Figure 6a and Section 4.4, Repetition and adapter drift, p. 8.",
+      "source": "https://arxiv.org/pdf/2607.03441v1"
+    },
+    {
+      "claim": "Rescued pairs are same-seed ALFWorld games with failure without adaptation and success with aTTT. Self-text repetition is similar for steps 1–10 and separates after step 21. Adapted runs average 26.3 steps against 50 for the failed runs.",
+      "location": "Figure 6b and Section 4.4, p. 8.",
+      "source": "https://arxiv.org/pdf/2607.03441v1"
+    },
+    {
+      "claim": "The authors attribute the pattern of gains to preserving existing task competence during long interactions. The rescued-pair selection excludes cases where adaptation turns a success into a failure.",
+      "location": "Section 4.3, pp. 7–8. Section 4.4, rescued-pair definition, p. 8. Section 6, p. 10.",
+      "source": "https://arxiv.org/pdf/2607.03441v1"
+    },
+    {
+      "claim": "The serving system shares a frozen model across 16 concurrent episodes, with separate training GPUs and runtime LoRA swaps in vLLM. For 140 Qwen3.5-9B ALFWorld episodes, elapsed times are 14.6 minutes without TTT, 28.3 minutes with concurrent aTTT and 186 minutes sequentially.",
+      "location": "Appendix A, Figure 8 and Table 5, p. 13.",
+      "source": "https://arxiv.org/pdf/2607.03441v1"
+    },
+    {
+      "claim": "In the three-seed Qwen3.5-9B ALFWorld Self cadence experiment, token weighting scores 51.0 ± 2.6% every step, 55.7 ± 1.4% every five steps and 54.5 ± 2.9% every ten steps. No cadence-specific timing is reported there.",
+      "location": "Section 4.5, Table 4, p. 9. Compare Appendix A, Table 5, p. 13.",
+      "source": "https://arxiv.org/pdf/2607.03441v1"
     }
   ],
-  "status": "complete"
+  "status": "complete",
+  "schematic": {
+    "src": "images/explainers/agentic-ttt-editorial-plate.webp",
+    "alt": "Concept illustration of a small mechanical gripper, two bars of soap, and the contrast between swapping and making a delivery.",
+    "caption": "AI-generated editorial illustration. The active task can generate more evidence of a bad habit rather than a successful example. In this illustrated ALFWorld scene, repeatedly swapping the bars of soap does not move either toward the bin; making one delivery does.",
+    "sourceLabel": "Original research source",
+    "sourceUrl": "https://arxiv.org/abs/2607.03441v1"
+  }
 }

@@ -1,45 +1,45 @@
 {
   "key": "webcompass",
   "title": "WebCompass: evaluating web applications in the browser",
-  "standfirst": "WebCompass evaluates generation, editing, and repair with browser evidence, separating a page that runs from one that behaves and looks as requested.",
-  "thesis": "Web engineering evaluation needs task-specific evidence: working code, preserved interactions, and visual fidelity are related but distinct outcomes.",
+  "standfirst": "A web generator can improve its launch score while delivering fewer requested features. WebCompass finds the difference in what happens after the page opens.",
+  "thesis": "Allowing a browser judge to repair its element selectors while holding interaction requirements fixed exposes differences in implementation that an overall website score can conceal.",
   "source": {
     "label": "Original research paper",
-    "url": "https://arxiv.org/abs/2604.18224",
+    "url": "https://arxiv.org/abs/2604.18224v1",
     "kind": "paper"
   },
   "sections": [
     {
       "id": "acceptance",
-      "title": "Evaluating behavior and appearance",
+      "title": "A pawn that should stay put",
       "paragraphs": [
-        "A generated shopping page can look convincing while its quantity controls do nothing. A repaired page can preserve every button while leaving the original layout defect untouched. Conversely, a functional implementation can miss the requested visual design. These are different failures, and a single screenshot or compilation result cannot distinguish them.",
-        "WebCompass treats web coding as a lifecycle: build a new application, change an existing one, then diagnose and repair defects. The benchmark combines those activities with text, image, and video inputs. Its central methodological choice is to match the evaluator to the task. Open-ended generation receives an agent that can operate the site and write tests. Localized edits and repairs receive a checklist-based judge supplied with patches, logs, and before-and-after evidence.",
-        "The resulting scores distinguish three questions: can the artifact run, does it implement the requested behavior, and does its appearance match the brief? Evaluating the running application makes those acceptance criteria inspectable through browser actions, logs, and rendered output."
+        "The first thing a player wants from the pawn on e2 in WebCompass’s illustrative chess game is for it to stay where it is. Clicking it should reveal the legal destinations e3 and e4. A test that clicks straight through to a successful move could give full credit to a board that never offered the player that help.",
+        "Someone accepting delivery of the game has to check a state that exists only between clicks. A screenshot of the opening position misses it. A scripted test can miss it too if the developer used a different convention for identifying squares.",
+        "That leaves a browser evaluator with an uncomfortable degree of discretion. It needs enough freedom to work out how the board is built. Give it freedom to redefine what counts as a successful move and the missing feature could disappear from the evaluation altogether."
       ],
       "intro": true
     },
     {
       "id": "coverage",
-      "title": "Seven workflows across 1,526 tasks",
+      "title": "Writing down the intermediate states",
       "paragraphs": [
-        "The dataset contains 1,526 tasks. Generation accounts for 123 text-guided, 109 image-guided, and 94 video-guided examples. Editing and repair each have text and image variants with 300 tasks apiece. Video is used for generation, not for every task family. Across these categories, the taxonomy covers 15 application domains, 16 editing operations, and 11 repair defect types.",
-        "Text generation requests are expanded into design documents specifying content, interactions, and appearance. This reduces ambiguity for automated scoring, although it also makes the task more specified than many everyday requests. Image generation includes multi-page screenshots and keyframes showing state changes. Video generation uses recorded interaction sequences to expose behavior that static images cannot fully communicate.",
-        "For editing and repair, the authors curate 50 website prototypes and create single-page and multi-page variants. Editing requests specify intended changes without implementation details such as selectors or CSS values. Repair examples start from a clean site and inject an observable defect, retaining an exact inverse patch as a reference. That produces reproducible targets, but synthetic defect reversal remains a narrower problem than diagnosing an arbitrary production incident."
+        "The chess checklist reserves twelve points for selection, move indicators and an animated move lasting roughly 200 milliseconds. Missing indicators cost four. Dots belong on empty destinations and rings on available captures. A clean page load earns ten points of its own. Each detail gives the evaluator a reason to pause at a particular point in play.",
+        "Such precision depends on having a good account of what the site owes the user. For 123 text-guided generation tasks the researchers expanded requests into structured briefs covering content, interaction and appearance. Another 109 tasks use images, including successive views of changing states. In 94 more, recordings show people navigating sites. A short request from a customer may leave considerably more to interpretation.",
+        "The other 1,200 tasks concern changes to existing code. Editing and repair each account for 300 text-guided and 300 image-guided cases based on single-page and multipage variants of 50 prototypes. For repair the researchers introduced defects themselves and saved the exact inverse edits. That gives a repair judge evidence a reviewer of a newly generated site could rarely expect to have."
       ]
     },
     {
       "id": "judge",
-      "title": "Browser tests with fixed behavioral assertions",
+      "title": "When the test clicks the wrong square",
       "paragraphs": [
-        "The generation evaluator first builds a checklist containing actions, expected outcomes, and point values. It then launches the site in headless Chromium, operates controls, and collects screenshots, DOM states, and console logs. It can synthesize JavaScript tests to inspect behaviors that are awkward to establish visually, such as whether a state change actually occurred.",
-        "The subtle problem is that different correct implementations use different DOM structures. A test that expects a particular element ID can fail even when the feature works. WebCompass permits the evaluator to inspect code and adapt its selectors, but not its behavioral assertions. The checklist remains fixed. If a cart is required to update its total after a quantity change, the judge may find a different control; it may not redefine success as merely displaying a total.",
-        "Scores must be tied to auditable evidence. The reported infrastructure uses Claude Code 2.0.67 as orchestrator and Chrome DevTools MCP Server 0.19.0 for browser access. Editing and repair use a different route: apply the generated patch, discard blocks that do not apply, render the modified project, and give the judge the task, code, patch, logs, and screenshots. Repair additionally supplies the reference modification and fixed screenshot."
+        "In Figure 6, look at the return path after a JavaScript check fails in headless Chromium. Suppose the checker looked for an element named e2 and the developer numbered the squares. Without another look at the code, the judge could charge the generator for a mistake in its own test.",
+        "The generation agent can inspect the implementation and retry with a corrected locator. The checklist stays fixed. Once it finds the pawn, it still has to establish that the destinations appeared. Each award needs support from recorded evidence such as a screenshot, console log or test result.",
+        "Repair follows a different procedure. The evaluator discards patch blocks that fail to apply and collects build and runtime evidence and before-and-after views. The judge can examine the repository and proposed changes alongside the reference patch and fixed screenshot. The iterative browser investigation belongs to generation. The labels at the bottom of Figure 6 describe editing and repair."
       ],
       "figure": {
         "src": "images/source/webcompass-2.webp",
         "alt": "A checklist-driven judge interacts with a browser and adapts code selectors while collecting test evidence.",
-        "caption": "Figure 6: the generation evaluator combines browser actions with JavaScript verification. The source artwork’s lower panel lists edit/repair labels; §3.2 defines generation scoring as Runnability, Spec Implementation, and Design Quality.",
+        "caption": "Figure 6. Follow the return path from a failed JavaScript test to the code inspection step. The agent can correct how it locates an element while keeping the expected outcome fixed. The bottom panel lists editing and repair metrics. Section 3.2 specifies Runnability, Spec Implementation and Design Quality for generation.",
         "sourceLabel": "Paper, Figure 6 and §3.2",
         "sourceUrl": "https://arxiv.org/abs/2604.18224"
       },
@@ -47,28 +47,28 @@
     },
     {
       "id": "scores",
-      "title": "Score aggregation and judge validation",
+      "title": "How much credit survives a crash?",
       "paragraphs": [
-        "Generation is scored on Runnability, Spec Implementation, and Design Quality. Editing instead asks whether the patch targets the instruction, preserves and implements features, and conforms to style. Repair asks whether the root cause is targeted, interactions remain intact, and the result matches the fixed reference. The axes are analogous, but their numerical values do not represent identical abilities across task families.",
-        "Within each dimension, normalized checklist scores are combined using a harmonic mean, which emphasizes weak items. The paper smooths zero-scored items before this aggregation and specifies separate rules for build failure, partial rendering, and runtime crashes. The main leaderboard’s Overall is then the arithmetic mean of nine dimension scores. These nested aggregation choices matter: Overall is neither a task success rate nor the fraction of websites that passed every requirement.",
-        "The judge was selected by comparison with human annotations on 200 samples. Claude-Opus-4.5 achieves Pearson correlations of 0.93 for generation, 0.94 for editing, and 0.96 for repair, with an estimated average API cost of $4.66 per evaluation. Strong correlation supports the evaluator’s usefulness, but does not make individual judgments infallible or eliminate model-family bias."
+        "Suppose a board renders beautifully and crashes on selection. WebCompass preserves the initial evidence for runnability and design. Functional checks made impossible by the crash receive zero. A project that fails to build or launch loses both functional and visual credit outright.",
+        "Within a dimension, the evaluator divides each item’s award by its maximum and takes the harmonic mean, giving weak items considerable influence. It substitutes one point for a zero before normalization so a single missing feature needn't erase the entire dimension. Adding the chess rubric’s raw points would yield a different assessment.",
+        "On 200 validation samples, Opus’s generation scores had a Pearson correlation of 0.93 with human judgments, compared with 0.88 for Sonnet. The researchers chose Claude-Opus-4.5 as their judge even though they estimated its average API cost at 4.66 US dollars per sample, nearly twice the 2.34 dollars for Claude-Sonnet-4.5. Agreement across samples still leaves individual disputed clicks worth inspecting."
       ]
     },
     {
       "id": "findings",
-      "title": "Model performance by evaluation dimension",
+      "title": "Which generator would a launch check select?",
       "paragraphs": [
-        "Among the ten evaluated models, Claude-Opus-4.5 leads the main Overall score at 67.40, followed by Gemini-3-Pro-Preview at 66.68. The best tested open model, Qwen3-VL-235B-A22B-Instruct, scores 41.14. These are results for the paper’s model set and evaluation protocol; they are not a current claim about every open or proprietary model.",
-        "The dimension breakdown is more useful than that ordering alone. Claude-Opus-4.5 scores 77.18 on generation Runnability, 68.95 on Spec Implementation, and 62.26 on Design Quality. A site launching successfully leaves substantial room for missed requirements. Gemini-3-Pro-Preview leads generation Design Quality at 64.07, while scoring 55.76 on Spec Implementation. Visual and functional strengths do not necessarily move together.",
-        "Repair’s high Interaction Integrity scores need particular care. Gemini-3-Pro-Preview reaches 87.30 on that axis but only 54.16 on Root-Cause Targeting. Nine of the eleven defect categories are visual or semantic, so many tasks preserve interactions almost automatically. A high interaction score therefore cannot be read as a high repair success rate. The benchmark’s own task composition explains part of the apparent advantage."
+        "In Table 3 of the April 2026 WebCompass v1 preprint, the 235B Qwen3-VL Thinking variant leads Instruct by 2.60 points on Runnability and trails by 7.12 on Spec Implementation. Missing features account for approximately 34% of Thinking’s recorded generation errors against 30% for Instruct. These shares describe errors, so they cannot tell us how many complete sites a customer received.",
+        "The choice of metric also changes the comparison between Claude-Opus-4.5 and Gemini-3-Pro-Preview. Across 326 generation tasks Claude leads by 13.19 points on implementation. Gemini leads by 1.81 on design. Average all nine dimensions across generation, editing and repair and Claude’s lead shrinks to 0.72 points.",
+        "Consider how much a repair score can reward leaving working features alone. Nine of eleven defect categories concern layout or semantics. Gemini scored 87.30 for preserving interactions and 54.16 for targeting the underlying defect. Leaving the defect unaddressed accounted for 49% of its recorded repair errors. The authors suggest that many interactions needed little intervention in the first place."
       ],
       "table": {
-        "caption": "Selected dimension scores from the main benchmark, not pass rates.",
+        "caption": "Generation scores and the overall benchmark result for three of the ten models evaluated. Higher scores indicate better performance on each measure.",
         "headers": [
           "Model",
-          "Generation: run",
-          "Generation: behavior",
-          "Generation: design",
+          "Runnability",
+          "Spec Implementation",
+          "Design Quality",
           "Overall"
         ],
         "rows": [
@@ -94,23 +94,22 @@
             "41.14"
           ]
         ],
-        "note": "Table 3. Overall averages all nine generation, editing, and repair dimensions. Table 3 reports point estimates without uncertainty intervals, so the small Overall gap between the top two entries does not establish a statistically reliable ordering."
+        "note": "Table 3 gives equal weight to all nine dimensions across generation, editing and repair when calculating Overall. The scores do not measure the percentage of sites that passed every check. The paper reports no uncertainty intervals for these estimates."
       }
     },
     {
       "id": "limits",
-      "title": "Framework effects and evaluation limits",
+      "title": "A check on the explanation",
       "paragraphs": [
-        "A framework analysis evaluates four models on a 180-task subset, with 60 tasks per family, across React, Vue, and plain HTML/CSS/JavaScript. Plain implementations generally fare better for generation and editing, while repair shows a less uniform pattern. Vue is often more difficult. The authors suggest syntax coordination and build complexity as explanations; the experiment establishes a performance pattern, not a causal attribution to one framework feature.",
-        "The paper also describes visual quality as a persistent bottleneck, but the table does not show it as the lowest generation axis for every model. Several models score lower on Spec Implementation than on Design Quality. The defensible conclusion is that appearance remains difficult and is not captured by executability, while the weakest axis depends on the model and task.",
-        "WebCompass supplies a structured way to inspect these failures, with browser evidence behind each score. Its coverage remains bounded by curated tasks and synthetic defects; its judgments depend on the selected evaluator and incur the cost of operating each application. The dimension scores are most useful when read alongside that task composition and the evidence collected for a particular result."
+        "The authors suspect that lengthy reasoning at 235B puts enough distance between the brief and the code for requirements to slip away. At 30B, however, Thinking raises Runnability from 41.79 to 47.37 while implementation barely changes. Neither comparison independently varies reasoning length.",
+        "For someone commissioning the chess game, the most revealing acceptance test would stop after the first click and save what the player saw. That intermediate state is precisely where a successful launch and even a successful move can leave a promise unfulfilled."
       ]
     }
   ],
   "references": [
     {
-      "label": "Read the paper",
-      "url": "https://arxiv.org/abs/2604.18224"
+      "label": "Read the version discussed here (arXiv 2604.18224v1)",
+      "url": "https://arxiv.org/abs/2604.18224v1"
     },
     {
       "label": "Benchmark code",
@@ -123,40 +122,107 @@
   ],
   "evidence": [
     {
-      "claim": "1,526 tasks and seven category counts",
-      "location": "§2.4, p.7",
-      "source": "https://arxiv.org/abs/2604.18224"
+      "claim": "On the main generation evaluation, Qwen3-VL-235B-A22B-Thinking scores 63.86 on Runnability and 35.02 on Spec Implementation. Instruct scores 61.26 and 42.14. The respective Thinking differences are +2.60 and −7.12 points.",
+      "location": "Table 3, p. 11, Qwen3-VL 235B-A22B rows and RUN and SPI columns. Section 4.3.8, pp. 17–18.",
+      "source": "https://arxiv.org/pdf/2604.18224v1"
     },
     {
-      "claim": "Fifty prototypes and inverse repair annotations",
-      "location": "§2.2.4, pp.5–6",
-      "source": "https://arxiv.org/abs/2604.18224"
+      "claim": "The 235B Thinking variant has 4,259 recorded generation errors, with approximately 34% classified as Feature Missing. Instruct has 3,674 errors, with approximately 30% in that category. The percentages are rounded error shares.",
+      "location": "Figure 17, p. 19, Qwen3-VL-235B-A22B-Thinking and Instruct bars. Sections 4.3.8–4.3.9, p. 18. Appendix A.6.1, p. 27, E2.1 definition.",
+      "source": "https://arxiv.org/pdf/2604.18224v1"
     },
     {
-      "claim": "Immutable checklist, selector-only adaptation and evidence requirement",
-      "location": "§3.2, p.10",
-      "source": "https://arxiv.org/abs/2604.18224"
+      "claim": "The illustrative generation checklist awards ten points for a clean page load and twelve for selecting the e2 pawn, displaying legal moves and completing a move. Missing indicators cost four points. The example specifies dots, capture rings and an animation of roughly 200 milliseconds.",
+      "location": "Appendix A.6.2, p. 29, Checklist Generation Prompt, parts 2 and 3, abridged multiplayer chess example.",
+      "source": "https://arxiv.org/pdf/2604.18224v1"
     },
     {
-      "claim": "Harmonic dimension aggregation and failure handling",
-      "location": "§3.3, pp.10–11",
-      "source": "https://arxiv.org/abs/2604.18224"
+      "claim": "The 1,526 tasks comprise 123 text, 109 image and 94 video generation tasks, totaling 326, plus 300 tasks in each of the two editing and two repair categories, totaling 1,200.",
+      "location": "Section 2.4, p. 7, dataset counts below Table 2. Section 2.1, pp. 3–4, category definitions.",
+      "source": "https://arxiv.org/pdf/2604.18224v1"
     },
     {
-      "claim": "Main model and dimension results",
-      "location": "Table 3, p.11",
-      "source": "https://arxiv.org/abs/2604.18224"
+      "claim": "Text requests are expanded into content, interaction and appearance requirements. Image inputs include multipage screenshots and state-change keyframes. Video inputs record planned browsing sequences.",
+      "location": "Sections 2.2.1–2.2.2, p. 4, and Section 2.2.3, p. 5. Appendix A.1, p. 25, structured queries limitation.",
+      "source": "https://arxiv.org/pdf/2604.18224v1"
     },
     {
-      "claim": "200-sample judge validation, correlation and cost",
-      "location": "§4.3.1; Table 4, p.12",
-      "source": "https://arxiv.org/abs/2604.18224"
+      "claim": "Editing and repair share 50 manually selected prototypes with single-page and multipage variants. Repair construction injects defects and retains exact inverse search-and-replace annotations.",
+      "location": "Section 2.2.4, pp. 5–6, prototype selection stage 3 and diagnostic repair construction. Section 2.3, p. 6, automated checks.",
+      "source": "https://arxiv.org/pdf/2604.18224v1"
     },
     {
-      "claim": "180-task framework experiment",
-      "location": "§4.3.2, pp.12–13",
-      "source": "https://arxiv.org/abs/2604.18224"
+      "claim": "The generation agent uses a fixed checklist, headless Chromium interactions, JavaScript verification and retries that permit changes only to element locators. Scores require recorded evidence. Figure 6's bottom panel displays editing and repair labels, while the generation scoring procedure specifies RUN, SPI and DSQ.",
+      "location": "Figure 6, p. 9, panels a–c. Section 3.2, p. 10, stages 1–4 and safeguards. Appendix A.6.7, pp. 35–36.",
+      "source": "https://arxiv.org/pdf/2604.18224v1"
+    },
+    {
+      "claim": "For repair, failed patch blocks are discarded. The judge receives the task, repository, generated changes, build and runtime logs, before-and-after screenshots, reference changes and fixed screenshot. Iterative browser test synthesis is specified for generation.",
+      "location": "Sections 3.1–3.2, pp. 8–10. Figure 5, p. 9. Appendix A.6.6, pp. 34–35, repair judge prompt.",
+      "source": "https://arxiv.org/pdf/2604.18224v1"
+    },
+    {
+      "claim": "Each checklist score is normalized by its maximum. A zero receives a normalized value of 1 divided by the maximum. The task score is the harmonic mean of normalized items, computed separately for each dimension.",
+      "location": "Section 3.3, p. 10, equation 1 and its preceding definitions, smoothing constant ϵ = 1.",
+      "source": "https://arxiv.org/pdf/2604.18224v1"
+    },
+    {
+      "claim": "A complete build failure sets functional and visual scores to zero. After a runtime crash, the initial render determines executability and visual scores, and untestable functional items receive zero.",
+      "location": "Section 3.3, pp. 10–11, Handling cascading failures, cases 1 and 3.",
+      "source": "https://arxiv.org/pdf/2604.18224v1"
+    },
+    {
+      "claim": "On 200 validation samples, Opus and Sonnet achieved generation Pearson correlations of 0.93 and 0.88 with human judgments. Estimated average API costs per sample were $4.66 and $2.34 respectively. Opus was selected as the default judge.",
+      "location": "Section 4.3.1 and Table 4, p. 12, Generation and Cost columns.",
+      "source": "https://arxiv.org/pdf/2604.18224v1"
+    },
+    {
+      "claim": "The main evaluation covered ten models. Claude-Opus-4.5 scored 77.18, 68.95, 62.26 and 67.40 on RUN, SPI, DSQ and Overall. Gemini-3-Pro-Preview scored 74.05, 55.76, 64.07 and 66.68. Qwen3-VL-235B-A22B-Instruct scored 61.26, 42.14, 47.06 and 41.14.",
+      "location": "Sections 4.1–4.2 and Table 3, p. 11, three selected model rows. Table 7, p. 26, full model names.",
+      "source": "https://arxiv.org/pdf/2604.18224v1"
+    },
+    {
+      "claim": "Claude leads Gemini by 13.19 points on SPI and 0.72 Overall. Gemini leads Claude by 1.81 points on DSQ. Overall is the arithmetic mean of nine dimensions. Table 3 supplies point estimates without uncertainty intervals.",
+      "location": "Table 3, p. 11, caption and Claude-Opus-4.5 and Gemini-3-Pro-Preview rows. Differences calculated from displayed scores.",
+      "source": "https://arxiv.org/pdf/2604.18224v1"
+    },
+    {
+      "claim": "Gemini scores 54.16 on Root-Cause Targeting, 87.30 on Interaction Integrity and 72.00 on Reference Fidelity. Claude scores 48.45, 85.54 and 65.71 respectively.",
+      "location": "Table 3, p. 11, Repair columns RCT, ITI and RFF. Section 3, p. 8, dimension definitions.",
+      "source": "https://arxiv.org/pdf/2604.18224v1"
+    },
+    {
+      "claim": "The detailed taxonomy assigns seven defect types to layout, two to semantics and two to interactive usability. The authors attribute high Interaction Integrity partly to the nine visual or semantic categories often leaving interactions intact.",
+      "location": "Section 2.5.2, p. 8, three defect groups. Section 4.2, p. 12, Task-type patterns.",
+      "source": "https://arxiv.org/pdf/2604.18224v1"
+    },
+    {
+      "claim": "Defect Not Addressed accounts for 49% of Gemini-3-Pro-Preview's recorded repair errors across text and image inputs. The denominator is recorded errors.",
+      "location": "Figure 20, p. 20, combined repair panel, Gemini-3-Pro-Preview row. Section 4.3.10, p. 21, E5.1 discussion.",
+      "source": "https://arxiv.org/pdf/2604.18224v1"
+    },
+    {
+      "claim": "Qwen3-VL-30B-A3B-Instruct and Thinking score 41.79 and 47.37 on RUN and 20.80 and 20.87 on SPI. The authors propose that longer reasoning at 235B makes earlier specifications easier to overlook.",
+      "location": "Table 3, p. 11, Qwen3-VL 30B-A3B rows. Section 4.3.8, p. 18, discussion of reasoning length and omissions.",
+      "source": "https://arxiv.org/pdf/2604.18224v1"
+    },
+    {
+      "claim": "The stability analysis samples four independent generations per task and takes the minimum. Gemini-3-Pro-Preview's Pass@1 and W@4 generation scores are 75.31 and 68.92 for RUN and 56.90 and 39.80 for SPI.",
+      "location": "Section 4.3.6, p. 16, sampling protocol. Appendix A.5, Table 8, p. 27, Gemini-3-Pro-Preview Pass@1 and W@4 rows.",
+      "source": "https://arxiv.org/pdf/2604.18224v1"
+    },
+    {
+      "claim": "This note follows the preprint byline, including Jinhua Hao and Dailin Li. It does not combine that author list with the separately titled EMNLP paper.",
+      "location": "Title and author list, v1, 20 April 2026.",
+      "source": "https://arxiv.org/abs/2604.18224v1"
     }
   ],
-  "status": "complete"
+  "status": "complete",
+  "schematic": {
+    "src": "images/explainers/webcompass-field-plate.svg",
+    "alt": "An opening chess position with the selected pawn at e2 and two highlighted destination squares, e3 and e4, magnified beside the board.",
+    "caption": "Schematic. Clicking the pawn on e2 should highlight e3 and e4 without moving the pawn. The illustrative browser test checks the resulting highlights, not whether a chessboard appears on screen.",
+    "sourceLabel": "Original research source",
+    "sourceUrl": "https://arxiv.org/abs/2604.18224v1"
+  }
 }

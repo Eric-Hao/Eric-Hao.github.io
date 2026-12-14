@@ -1,91 +1,94 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Introducing KAT-Coder-V2 · Research Lab</title><meta name="description" content="KAT-Coder-V2 separates coding-agent skills during training, then distills them into a single model. Its results also show how much the surrounding agent software matters.">
-<link rel="canonical" href="https://eric-hao.github.io/research-lab/articles/kat-v2/"><meta property="og:type" content="article"><meta property="og:title" content="Introducing KAT-Coder-V2"><meta property="og:description" content="KAT-Coder-V2 separates coding-agent skills during training, then distills them into a single model. Its results also show how much the surrounding agent software matters."><meta property="og:url" content="https://eric-hao.github.io/research-lab/articles/kat-v2/">
+<title>Introducing KAT-Coder-V2 · Research Lab</title><meta name="description" content="A merged patch tells a coding agent what to change. KAT-Coder-V2’s training also had to teach it how to find the right file when the tools around it changed.">
+<link rel="canonical" href="https://eric-hao.github.io/research-lab/articles/kat-v2/"><meta property="og:type" content="article"><meta property="og:title" content="Introducing KAT-Coder-V2"><meta property="og:description" content="A merged patch tells a coding agent what to change. KAT-Coder-V2’s training also had to teach it how to find the right file when the tools around it changed."><meta property="og:url" content="https://eric-hao.github.io/research-lab/articles/kat-v2/">
 <meta name="theme-color" content="#ffffff"><link rel="stylesheet" href="../../fonts/openai/openai-fonts.css"><link rel="stylesheet" href="../../site.css?v=83f0244b5bc2"><script src="../../app.js?v=a32fcd288e42" defer></script></head>
 <body class="article-page"><a class="skip-link" href="#main">Skip to content</a>
 <header class="site-header"><a class="home-link" href="../../../" aria-label="Home"><svg class="nav-wordmark" width="48" height="24" viewBox="0 0 48 24" aria-hidden="true"><text x="0" y="18">Home</text></svg></a><a class="blog-link" href="../../" aria-label="Blog"><svg class="nav-wordmark" width="38" height="24" viewBox="0 0 38 24" aria-hidden="true"><text x="0" y="18">Blog</text></svg></a></header>
 <main id="main" class="article-main"><section class="article-hero model-hero" style="--hero-bg:#fff">
 <div class="article-banner" aria-hidden="true"><img src="../../images/covers-index-2026/kat-v2.webp" width="1254" height="1254" alt="" fetchpriority="high"></div>
-<header class="article-header"><p class="eyebrow"><span>Released Mar 25, 2026</span><span>Models</span></p><h1>Introducing KAT-Coder-V2</h1><p class="standfirst">KAT-Coder-V2 separates coding-agent skills during training, then distills them into a single model. Its results also show how much the surrounding agent software matters.</p></header></section>
+<header class="article-header"><p class="eyebrow"><span>Released Mar 25, 2026</span><span>Models</span></p><h1>Introducing KAT-Coder-V2</h1><p class="standfirst">A merged patch tells a coding agent what to change. KAT-Coder-V2’s training also had to teach it how to find the right file when the tools around it changed.</p></header></section>
 <div class="article-layout"><aside class="article-aside"><nav class="desktop-contents" aria-label="In this article">
-<a href="#executable-lessons">Executable supervision from repository history</a>
-<a href="#shared-infrastructure">KwaiEnv: interchangeable scaffolds and sandboxes</a>
-<a href="#fusion">On-policy distillation from domain experts</a>
-<a href="#training-efficiency">Shared-prefix training and probability estimation</a>
-<a href="#scaffold-results">Performance across agent scaffolds</a>
-<a href="#takeaway">General-agent results and fusion limits</a>
+<a href="#executable-lessons">Three kinds of evidence in a repository</a>
+<a href="#shared-infrastructure">Keep the tests fixed and change the search</a>
+<a href="#fusion">An expert follows the student into the wrong file</a>
+<a href="#training-efficiency">When several searches begin alike</a>
+<a href="#scaffold-results">The comparison that changed with the program</a>
+<a href="#takeaway">What to hold fixed in a trial</a>
 </nav><details class="mobile-contents"><summary>In this article</summary><nav aria-label="Article sections">
-<a href="#executable-lessons">Executable supervision from repository history</a>
-<a href="#shared-infrastructure">KwaiEnv: interchangeable scaffolds and sandboxes</a>
-<a href="#fusion">On-policy distillation from domain experts</a>
-<a href="#training-efficiency">Shared-prefix training and probability estimation</a>
-<a href="#scaffold-results">Performance across agent scaffolds</a>
-<a href="#takeaway">General-agent results and fusion limits</a>
+<a href="#executable-lessons">Three kinds of evidence in a repository</a>
+<a href="#shared-infrastructure">Keep the tests fixed and change the search</a>
+<a href="#fusion">An expert follows the student into the wrong file</a>
+<a href="#training-efficiency">When several searches begin alike</a>
+<a href="#scaffold-results">The comparison that changed with the program</a>
+<a href="#takeaway">What to hold fixed in a trial</a>
 </nav></details></aside><article class="article-body">
 <section id="different-jobs" class="essay-section essay-intro">
-<p>Introduced on March 25, 2026, KAT-Coder-V2 organized agent training around specialist skills and on-policy expert fusion. This article examines that training system and the results reported across different agent scaffolds.</p>
-<p>A coding assistant may be asked to fix a failing test, build a landing page from a vague description, or investigate a problem through a terminal. These requests share a language interface but reward different behavior. Repository repair needs localization and regression checks. Interface design needs choices about hierarchy, typography, and interaction. Terminal work requires tracking a changing environment. Training all of these behaviors together can create interference rather than a uniformly better agent.</p>
-<p>KAT-Coder-V2 responds by specializing first. Starting from KAT-Coder-V1, the authors train five domain experts: software engineering, web coding, terminal use, web search, and general capabilities. Each receives supervised fine-tuning and reinforcement learning. A later distillation stage consolidates their behavior into one deployable model. The report is therefore as much about organizing post-training as about a new checkpoint: how can diverse, sometimes conflicting objectives share a final policy?</p>
+<p>Imagine teaching a coding agent to fix a bug from the change a maintainer finally merged. The patch identifies the right function down to the line. The agent facing the original complaint may spend most of its time discovering which package calls that function. Give it a different program for searching the repository and even a well-practised first move may no longer work.</p>
+<figure class="paper-figure mechanism-figure" id="overview-illustration"><button class="figure-open" data-image="../../images/explainers/kat-v2-editorial-plate.webp" data-caption="AI-generated editorial illustration. The mechanism is an analogy for the training recipe: different repair trajectories are useful when their outcomes pass an executable check, not when they happen to follow identical steps." type="button" aria-label="Enlarge figure: Three chalk routes converge on the missing pin of an illustrated brass mechanism."><img src="../../images/explainers/kat-v2-editorial-plate.webp" alt="Three chalk routes converge on the missing pin of an illustrated brass mechanism." loading="lazy"></button><figcaption>AI-generated editorial illustration. The mechanism is an analogy for the training recipe: different repair trajectories are useful when their outcomes pass an executable check, not when they happen to follow identical steps.<span class="figure-source">Source: <a href="https://arxiv.org/abs/2603.27703v1" target="_blank" rel="noopener noreferrer">Original research source <span class="arrow-icon" aria-hidden="true"></span></a></span></figcaption></figure>
+<p>The program surrounding a coding model determines how it asks for files, which replies stay in view and what instructions accompany the issue. A team choosing a model for its existing tools needs to know how much of a successful repair travels with the model.</p>
+<p>Kuaishou’s KwaiKAT team had a useful freedom when it trained KAT-Coder-V2. If the same regression tests could verify a repair, the team could vary the route an agent took to get there.</p>
 </section>
 <section id="executable-lessons" class="essay-section">
-<h2>Executable supervision from repository history</h2>
-<p>The software-engineering expert draws on three complementary sources. An Issue–PR pipeline reconstructs problem discovery, fault localization, and repair from merged changes across 11 programming languages, producing more than two million samples. Retrieval examples teach the model where to look; editing examples teach what to change. A merged pull request supplies useful supervision, but its acceptance is not equivalent to an exhaustive proof of correctness.</p>
-<p>AutoBuilder adds a stronger, executable signal. Agents reconstruct dependencies, build configuration, and test commands in isolated environments. A task is retained only when the reference repair makes previously failing tests pass and preserves previously passing tests. These are the fail-to-pass and pass-to-pass checks. For example, fixing a parser that rejects an empty field should not break valid nonempty inputs. The report describes 30,000 verified tasks from more than 8,000 repositories.</p>
-<p>The third source targets comprehension rather than editing: agents explore pinned repository versions to answer questions about structure, call chains, implementation, and possible changes. This distinction matters. A model can learn to imitate a patch without learning how to gather the evidence that makes a patch appropriate. Interactive comprehension trajectories expose that missing part of the work.</p>
+<h2>Three kinds of evidence in a repository</h2>
+<p>Merged changes paired with issues across 11 languages gave the team more than two million filtered, deduplicated examples. Separating retrieval from editing gave a learner a chance to practise identifying relevant files and functions before proposing the change.</p>
+<p>To recover some of the investigation missing from a diff, the team also put a Claude Code agent in a container at a fixed commit. Given up to 150 turns with file, search and shell tools, it could trace a call through the repository. An explanation of that path could be a successful outcome even when the agent changed nothing.</p>
+<p>For repair, the hard part was reconstructing a working test environment. AutoBuilder retained examples where the reference patch fixed every failing test and preserved every passing one. The latter check matters whenever a narrow change satisfies the complaint by disabling behaviour another caller depends on. The team reported 30,000 verified examples from more than 8,000 repositories.</p>
 </section>
 <section id="shared-infrastructure" class="essay-section">
-<h2>KwaiEnv: interchangeable scaffolds and sandboxes</h2>
-<p>All of these tasks need a place to run. KwaiEnv separates datasets, verifiers, scaffolds, sandboxes, and trajectory management. Here a scaffold means the surrounding agent program: it chooses tools, formats prompts, organizes context, and controls the interaction loop. A network proxy records model requests while the selected scaffold runs inside an isolated environment. The same collected interaction can support supervised training, reinforcement learning, or evaluation.</p>
-<figure class="paper-figure"><button class="figure-open" data-image="../../images/source/kat-v2-1.webp" data-caption="KwaiEnv routes the same execution traces toward data synthesis, reinforcement learning, and evaluation. The verifier judges the resulting patch separately from the trajectory manager." type="button" aria-label="Enlarge figure: KwaiEnv connects configurable models, datasets and scaffolds through a proxy to sandbox rollouts, training trajectories and verification."><img src="../../images/source/kat-v2-1.webp" alt="KwaiEnv connects configurable models, datasets and scaffolds through a proxy to sandbox rollouts, training trajectories and verification." loading="lazy"></button><figcaption>KwaiEnv routes the same execution traces toward data synthesis, reinforcement learning, and evaluation. The verifier judges the resulting patch separately from the trajectory manager.<span class="figure-source">Source: <a href="https://arxiv.org/abs/2603.27703" target="_blank" rel="noopener noreferrer">KAT-Coder-V2, Figure 2 <span class="arrow-icon" aria-hidden="true"></span></a></span></figcaption></figure>
-<p>This separation is consequential because a better model under one scaffold may be a worse practical choice under another. Tool names, context compression, and stopping conditions all alter what the model observes. KwaiEnv supports black-box integration of API-based scaffolds and reports capacity for tens of thousands of concurrent sandboxes. The architecture makes changing a scaffold an experimental variable rather than a wholesale rewrite of the training system.</p>
+<h2>Keep the tests fixed and change the search</h2>
+<p>At the lower left of Figure 2, a dataset and an agent program, or scaffold, enter the KwaiEnv sandbox separately. Follow the dashed request path up from a turn. A proxy records the exchange with the model, allowing the researchers to integrate an API-based agent program without rewriting its code. The solid path out carries the resulting patch to the verifier.</p>
+<figure class="paper-figure"><button class="figure-open" data-image="../../images/source/kat-v2-1.webp" data-caption="Trace the two routes into RL. The trajectory manager supplies the sequence of actions, while the verifier scores the patch produced in the sandbox. Evaluation draws on that same score, making it possible to compare different routes to a repair." type="button" aria-label="Enlarge figure: KwaiEnv connects configurable models, datasets and scaffolds through a proxy to sandbox rollouts, training trajectories and verification."><img src="../../images/source/kat-v2-1.webp" alt="KwaiEnv connects configurable models, datasets and scaffolds through a proxy to sandbox rollouts, training trajectories and verification." loading="lazy"></button><figcaption>Trace the two routes into RL. The trajectory manager supplies the sequence of actions, while the verifier scores the patch produced in the sandbox. Evaluation draws on that same score, making it possible to compare different routes to a repair.<span class="figure-source">Source: <a href="https://arxiv.org/abs/2603.27703" target="_blank" rel="noopener noreferrer">KAT-Coder-V2, Figure 2 <span class="arrow-icon" aria-hidden="true"></span></a></span></figcaption></figure>
+<p>The two records answer different questions. The trajectory manager can reconstruct which tools the agent called and what it learned. The verifier can execute the benchmark tests even if the agent arrived at an unexpected edit.</p>
+<p>That separation let the researchers turn a commit into assignments ranging from a precise engineering brief to a vague request. They also collected interactions for identical tasks through programs including Claude Code, OpenCode, Kilo Code and SWEagent. A search habit learned in one interface would encounter different conventions in another.</p>
 </section>
 <section id="fusion" class="essay-section">
-<h2>On-policy distillation from domain experts</h2>
-<p>Distillation transfers an expert’s behavior to a student. Ordinary offline imitation trains on trajectories the teacher generated, but deployment exposes the student to the consequences of its own decisions. KAT-Coder-V2 instead uses on-policy distillation: the student generates a trajectory, the appropriate expert evaluates that trajectory through its log-probabilities, and an environmental reward anchors the outcome. Dense expert feedback and sparse test feedback serve different roles.</p>
-<p>The report’s introduction describes fusion as lossless, but Section 3.4 explicitly acknowledges a slight degradation relative to isolated experts. The narrower reading is more useful: the procedure aims to minimize interference, not establish that a single student reproduces every specialist without cost. The report does not provide a comprehensive per-domain before-and-after fusion ablation.</p>
+<h2>An expert follows the student into the wrong file</h2>
+<p>For the V2 generation, which StreamLake dates to March 25, 2026 under the name KAT-Coder-Pro-V2, the team started with KAT-Coder-V1 and trained separate specialists in software engineering, frontend work, terminal use, web search and general tasks. Each received supervised training and reinforcement learning. Distinct teachers made sense given how little a test for regression tells a web designer about the visual hierarchy of buttons.</p>
+<p>Combining their skills posed a problem. Suppose the student opens a plausible but irrelevant file. An expert demonstration that went straight to the faulty function contains no advice conditioned on what the student just read.</p>
+<p>During on-policy distillation, the student generated complete interactions. The selected specialist supplied log-probabilities for the student’s choices given the history it actually encountered. An environmental reward separately credited the outcome. That gave a student with an unconventional working patch a source of encouragement even if its teacher preferred another route.</p>
+<p>The introduction describes lossless transfer. The detailed method acknowledges slight degradation against individual experts and suggests capacity limits and interference between domains. The report supplies no matched teacher and student scores by domain to settle the size of that loss.</p>
 </section>
 <section id="training-efficiency" class="essay-section">
-<h2>Shared-prefix training and probability estimation</h2>
-<p>Long agent trajectories also increase training cost. Several branches may share a long repository description or earlier interaction. Tree Training represents those shared prefixes once, with attention restricted to each token’s ancestral path, restored position IDs, and loss weights that preserve the independent-path gradient. The authors report up to 6.2× training speedup.</p>
-<p>Monte-Carlo Log-probability Averaging uses eight forward estimates to reduce noisy probability estimates during mixture-of-experts reinforcement learning; it is combined with mismatch clipping rather than presented as a stand-alone cure.</p>
+<h2>When several searches begin alike</h2>
+<p>Many candidate repairs can share an issue description and a long sequence of file reads. Tree Training computes the shared beginning once. Each branch attends only to its ancestors, with positions and loss weights adjusted to reproduce the contribution of independent paths. The team reported up to 6.2× end-to-end training speedup on agent rollouts. Early divergence leaves less computation to reuse.</p>
+<p>Elsewhere the team deliberately repeated computation. Suspecting noisy action probabilities in its mixture of experts, it averaged eight log-probability estimates per trajectory and used IcePop to curb large discrepancies between rollout and training probabilities.</p>
 </section>
 <section id="scaffold-results" class="essay-section">
-<h2>Performance across agent scaffolds</h2>
-<p>On SWE-bench Verified, KAT-Coder-V2 scores 79.6 with Claude Code, 74.8 with OpenCode, and 72.8 with OpenClaw. That 6.8-point span is a practical reminder that an agent benchmark measures a model inside a system. The corresponding Claude Opus 4.6 values are 80.8, 75.0, and 75.7, but the 80.8 value is taken from Anthropic’s report while the latter two are evaluated through KwaiEnv. These are not three identically sourced head-to-head comparisons.</p>
-<p>The model also scores 75.4 on SWE-bench Multilingual with Claude Code and 71.2 with OpenCode. Its reference-free frontend evaluation uses ordinary-user prompts and blind assessment by professional designers; the reported scores are 59.8 for landing pages, 57.6 for slides, and 67.6 for data visualization. Those results support the authors’ aesthetic-training direction within their evaluation, not a universal ranking across all website-generation tasks.</p>
-<div class="results-table" tabindex="0" role="region" aria-label="Software-engineering results reported in Table 2"><table><caption>Software-engineering results reported in Table 2</caption><thead><tr>
-<th scope="col">Benchmark / scaffold</th>
+<h2>The comparison that changed with the program</h2>
+<p>On SWE-bench Verified in OpenCode, KAT-Coder-V2 resolved 74.8% of issues against 75.0% for Claude Opus 4.6. Moving to OpenClaw cost KAT 2.0 percentage points while Opus gained 0.7. KwaiEnv measured all four results with each program’s native prompt and protocol.</p>
+<p>A general increase in difficulty would struggle to explain those opposite movements. Prompt construction, tool conventions and context management changed together, leaving the responsible feature uncertain. The Claude Code row below also draws its Opus score from Anthropic. On Multilingual in OpenCode the ordering reverses by a point, a small margin without repeated-run estimates.</p>
+<div class="results-table" tabindex="0" role="region" aria-label="Reported issue resolution rates on two SWE-bench suites. Compare the middle two rows to see how each model responded to a scaffold change."><table><caption>Reported issue resolution rates on two SWE-bench suites. Compare the middle two rows to see how each model responded to a scaffold change.</caption><thead><tr>
+<th scope="col">Suite / scaffold</th>
 <th scope="col">KAT-Coder-V2</th>
 <th scope="col">Claude Opus 4.6</th>
 </tr></thead><tbody>
 <tr>
-<th scope="row">SWE-bench Verified / Claude Code</th>
-<td>79.6</td>
-<td>80.8*</td>
+<th scope="row">Verified / Claude Code</th>
+<td>79.6%</td>
+<td>80.8%*</td>
 </tr>
 <tr>
-<th scope="row">SWE-bench Verified / OpenCode</th>
-<td>74.8</td>
-<td>75.0</td>
+<th scope="row">Verified / OpenCode</th>
+<td>74.8%</td>
+<td>75.0%</td>
 </tr>
 <tr>
-<th scope="row">SWE-bench Verified / OpenClaw</th>
-<td>72.8</td>
-<td>75.7</td>
+<th scope="row">Verified / OpenClaw</th>
+<td>72.8%</td>
+<td>75.7%</td>
 </tr>
 <tr>
-<th scope="row">SWE-bench Multilingual / OpenCode</th>
-<td>71.2</td>
-<td>70.2</td>
+<th scope="row">Multilingual / OpenCode</th>
+<td>71.2%</td>
+<td>70.2%</td>
 </tr>
 </tbody></table></div>
-<p class="table-note">* Published Anthropic result; other rows shown here were evaluated using KwaiEnv. Scores are percentages. Table 2 reports point estimates without run-to-run uncertainty, so small score differences should not be treated as established performance separations.</p>
+<p class="table-note">* The team sourced 80.8% from Anthropic. It measured the other seven entries in KwaiEnv. Table 2 gives no run-to-run uncertainty, so the small margins may reflect variation between runs.</p>
 </section>
 <section id="takeaway" class="essay-section">
-<h2>General-agent results and fusion limits</h2>
-<p>The general-agent results are similarly mixed. PinchBench reports a best score of 88.7 and an average of 81.9; those two quantities should not be interchanged. On Claw-Eval, the reported average is 73.4, below several comparison models. The Terminal-Bench Hard result is 46.8, while the cited GPT-5.4 result is 57.6. Comparator values in these tables are drawn from external sources dated March 25, 2026, introducing another reason to avoid collapsing the results into a single league table.</p>
-<p>The report brings executable supervision, domain specialization, and student-generated distillation into one training system. Its results do not isolate how much each component contributes. In particular, the acknowledged degradation after fusion remains unquantified across all expert domains, while the multi-scaffold results show that the final model’s measured performance still depends on the surrounding agent program.</p>
+<h2>What to hold fixed in a trial</h2>
+<p>A team evaluating KAT-Coder-V2 could start with the bugs it has already fixed. Give the model the original issues, keep the team’s own search tools and regression tests in place, and examine where it first loses the trail. A patch records the last step of a repair. The search leading to it is where a change of interface can matter most.</p>
 </section>
 <section class="paper-details" id="citation"><p class="eyebrow">Original publication</p><h2>KAT-Coder-V2 Technical Report</h2><p class="paper-authors">Fengxiang Li, Han Zhang, Haoyang Huang, Jinghui Wang, Jinhua Hao, Kun Yuan, Mengtong Li, Minglei Zhang, Pengcheng Xu, Wenhao Zhuang, Yizhen Shao, Zongxian Feng, Can Tang, Chao Wang, Chengxiao Tong, Fan Yang, Gang Xiong, Haixuan Gao, Han Gao, Hao Wang, Haochen Liu, Hongliang Sun, Jiabao Li, Jingwen Chang, Jun Du, Junyi Peng, Leizhen Cui, Meimei Jing, Mingqi Wu, Shangpeng Yan, Shaotong Qi, Suzhe Xu, Wenxuan Zhao, Xianda Sun, Xuan Xie, Yanbo Wang, Yao Xia, Yinghan Cui, Yingpeng Chen, Yong Wang, Yuze Shi, Zhiwei Shen, Ziyu Wang, Ming Sun, Lin Ye, Bin Chen</p><p>Technical report 2026</p>
 <div class="article-actions">
@@ -148,7 +151,7 @@
 </pre><span class="copy-status" role="status"></span></details>
 <p class="date-provenance">Released Mar 25, 2026 · <a href="https://www.streamlake.com/document/WANQING/mdptas54hptu5uvllco" target="_blank" rel="noopener noreferrer">Date source</a></p>
 <h3>Sources & reading</h3><ol class="references">
-<li><a href="https://arxiv.org/abs/2603.27703" target="_blank" rel="noopener noreferrer">Original source <span class="arrow-icon" aria-hidden="true"></span></a></li>
+<li><a href="https://arxiv.org/abs/2603.27703v1" target="_blank" rel="noopener noreferrer">Technical report, arXiv 2603.27703v1 <span class="arrow-icon" aria-hidden="true"></span></a></li>
 </ol><p class="editorial-note">Results are quoted from the cited sources and have not been independently reproduced for this note.</p></section></article></div>
 <section class="related"><div class="collection-heading"><h2>Continue reading</h2><a href="../../">All research <span class="arrow-icon" aria-hidden="true"></span></a></div><div class="related-grid">
 <a href="../../articles/agentic-ttt/"><div class="related-cover"><img src="../../images/covers-index-2026/agentic_ttt-thumb.webp" width="640" height="640" alt="" loading="lazy" decoding="async"></div><h3>aTTT: adapting agents with repetition-weighted updates</h3><span class="card-meta">arXiv 2026</span></a>

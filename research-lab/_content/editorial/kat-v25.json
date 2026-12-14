@@ -1,36 +1,36 @@
 {
   "key": "kat-v25",
   "title": "Introducing KAT-Coder-V2.5",
-  "standfirst": "KAT-Coder-V2.5 combines environment verification, trajectory recovery, and an asymmetric actor–critic objective to improve the feedback used to train coding agents.",
-  "thesis": "Reliable execution feedback is part of the learning algorithm: a coding policy cannot improve consistently when the environment labels its actions incorrectly.",
+  "standfirst": "A sandbox that gives the wrong verdict can turn a successful repair into a lesson in failure. The KAT-Coder-V2.5 team traced some training instability back to the machinery running the tests.",
+  "thesis": "Checking test discovery, reproducibility and the execution environment gave the team firmer grounds for assigning credit to individual decisions in unfinished repairs.",
   "source": {
-    "label": "Original technical report",
-    "url": "https://arxiv.org/abs/2607.05471",
+    "label": "Technical report, arXiv 2607.05471v1",
+    "url": "https://arxiv.org/abs/2607.05471v1",
     "kind": "technical-report"
   },
   "sections": [
     {
       "id": "reward-corruption",
-      "title": "Sandbox failures as corrupted feedback",
+      "title": "The verdict that looks perfectly ordinary",
       "paragraphs": [
-        "Introduced on July 7, 2026, KAT-Coder-V2.5 brought environment verification, trajectory recovery, and hindsight-assisted credit assignment into the training of coding agents. This article examines the technical report and its reported results.",
-        "A coding agent writes a plausible repair, runs the tests, and receives a failure. That feedback is valuable only if the tests actually ran in the intended environment. A timeout, an incorrect environment variable, or a broken container can turn successful reasoning into a negative training example. Repeated across reinforcement-learning rollouts, these infrastructure faults change the training signal.",
-        "The KAT-Coder-V2.5 report starts from this practical bottleneck. In an audit of early rollouts, the authors found that roughly 16% of trajectories contained a sandbox-attributable failure. After infrastructure repairs, they report a feedback error rate below 2% and approximately an order-of-magnitude reduction in training-collapse frequency. These are engineering observations from their system, not controlled proof that infrastructure explains every model improvement. They nevertheless frame the report’s central idea: agent learning depends on the quality of the entire execution loop."
+        "A coding agent runs its tests and Python says it cannot find pytest. KAT-Coder-V2.5’s technical report includes that response among examples of poor tool use. Now suppose the repository’s prepared environment promised to supply pytest. The identical message would give the training team a reason to repair the sandbox. Which lesson should enter the model’s weights?",
+        "A missing module at least announces itself. An environment variable overridden behind the scenes can let a verifier finish normally and return the wrong grade. Every later calculation that trusts the grade then has a plausible reason to discourage a sound decision.",
+        "That possibility acquired particular importance as the KAT team began using the outcome of a repair to evaluate choices made long before the tests ran."
       ],
       "intro": true
     },
     {
       "id": "environment-construction",
-      "title": "AutoBuilder’s environment acceptance checks",
+      "title": "Did the test runner find the tests?",
       "paragraphs": [
-        "AutoBuilder reconstructs runnable tasks from repository changes. The task description is regenerated from the code and test patches, with separate statements of the problem, required behavior, and interface constraints. That matters because an issue may describe an earlier understanding of a bug rather than the change that eventually fixed it. The regenerated description must be self-contained and consistent with the tests.",
-        "A build agent prepares dependencies and commands; a verification agent executes them from a clean checkout. Acceptance requires structured test-framework output, collection of more than 90% of expected tests, and reproducible outcomes. A zero exit status alone is insufficient: a misconfigured test command can succeed while collecting nothing. The authors report raising construction success from 16.5% to 57.2%, producing more than 100,000 verifiable environments across 12 languages.",
-        "The pipeline also removes solution-revealing traces such as git history and commit metadata. Dependency and environment changes that are not part of the intended coding challenge are applied beforehand. The aim is to measure and train repair behavior, rather than accidentally rewarding environment archaeology or recovery of a reference patch."
+        "The upper path in Figure 2 starts with two pieces of a merged change. The code patch helps reconstruct the defect and the interfaces involved. The test patch supplies evidence about expected behaviour that the original issue writer may have left implicit.",
+        "At the verification stage, even a successful exit from the test runner leaves open how much it exercised. AutoBuilder assigns script preparation and isolated execution to different agents. The verifier parses structured test results, requires collection of more than 90% of expected tests and checks that repeated runs agree about which ones fail. The upper-right improvement from 16.5% to 57.2% concerns successful environment construction.",
+        "The authors credit a prepared base environment, specialized templates and reusable build recipes. Admission to training still leaves a stricter question for each proposed edit. Full credit requires every designated defect test to pass and every designated regression test to remain green."
       ],
       "figure": {
         "src": "images/source/kat-v25-1.webp",
         "alt": "The V2.5 pipeline builds verified environments from repository artifacts and recovers, filters and diversifies agent trajectories.",
-        "caption": "The report separates environment construction from trajectory improvement. Verification checks that tests run; hint-free replay and process filtering determine which successful traces are suitable supervision.",
+        "caption": "Compare the percentages at the upper right and lower left. The rise from 16.5% to 57.2% measures success building environments. The rise from zero to roughly 20% measures hinted attempts on previously unsolved tasks. The next box shows why the latter still need another pass before training.",
         "sourceLabel": "KAT-Coder-V2.5, software-engineering pipeline",
         "sourceUrl": "https://arxiv.org/abs/2607.05471"
       },
@@ -38,43 +38,47 @@
     },
     {
       "id": "near-misses",
-      "title": "Hint-assisted recovery and hint-free supervision",
+      "title": "Can a hint produce an honest example?",
       "paragraphs": [
-        "A failed trajectory can contain useful work. The agent may have found the right file but missed an exact schema requirement or stopped before inspecting a decisive assertion. V2.5 introduces process hints to recover such near misses, reporting that roughly 20% of previously zero-pass tasks become solvable through this intervention. The number describes this selected recovery setting, not a 20-point improvement on a public benchmark.",
-        "Keeping the hinted transcript would create a training-distribution problem: a future user will not necessarily supply that assistance. The authors therefore retain the verified patch and regenerate a hint-free trajectory from the original context, accepting only verified, consistent samples without hint leakage. They also filter successful trajectories for shortcuts, test tampering, weak validation, and poor adherence to repository conventions. A passing test suite is a gate, not the complete definition of a desirable engineering process.",
-        "KwaiClawEnv extends the same philosophy beyond repositories. Executable services, seeded tasks, and multi-stage validation provide tool-use environments. The report describes more than 100,000 retained high-quality task instances, with an average of 15 tool calls and some trajectories exceeding 100 steps. Service availability, task schemas, fixture consistency, and scoring correctness are checked before these interactions become training data."
+        "The orange cases in the lower path of Figure 2 represent another way to lose useful work. Suppose an agent found the right implementation and missed an assertion specifying exactly how the result should be shaped. A hint pointing to that assertion could turn an otherwise fruitless task into a source of training material.",
+        "With hints, attempts on previously unsolved tasks reached roughly 20% success. Copying those interactions directly would teach a procedure that could depend on advice absent from the original assignment.",
+        "The team instead fixed the verified patch and generated a fresh account from the original context. It checked agreement with the patch and tests and screened for traces of the hint. That makes a candidate demonstration. Since the destination was supplied, its success says little about the odds of discovering the repair unaided.",
+        "The team also rejected attempts that hard-coded answers or tampered with tests. It assessed whether surviving edits were economical, used the repository’s existing mechanisms and included checks of the result."
       ]
     },
     {
       "id": "credit-assignment",
-      "title": "Hindsight-assisted credit assignment",
+      "title": "How far back should a test result reach?",
       "paragraphs": [
-        "Long tasks make credit assignment difficult: a final failed test does not identify which earlier action caused the failure. V2.5 uses an asymmetric actor–critic formulation of proximal policy optimization. The actor, which chooses actions, sees ordinary interaction history. During training, the critic additionally sees hindsight information such as final outcomes, test results, patch differences, and later turns. That extra information is intended to improve estimates of an action’s value. The critic and its privileged context are discarded at deployment.",
-        "The reward has three layers. Full task credit requires both fixing defect-revealing tests and preserving regression tests. Behavioral penalties address repetition, malformed tool calls, and excessive parallel calls. Partial credit rewards useful progress in failed attempts, including relevant-file retrieval and partial test success. A separately trained model judge evaluates contextual process failures that rigid rules cannot reliably detect. The resulting objective is broader than a binary pass/fail label, although its quality remains dependent on the verifiers and judge."
+        "An agent that locates the right files and fixes several cases has achieved something another agent searching unrelated directories has missed. Both can finish with a failing suite. KAT awards partial credit using an F2 score for file retrieval and the fraction of tests passed, alongside penalties for mistakes such as malformed tool calls.",
+        "To judge an early decision, the team also gives a training critic access to subsequent turns, patch differences and test outcomes. Its value estimates help determine how much better or worse an action performed than expected in proximal policy optimization. The actor chooses with the history available at the time and works alone at inference.",
+        "An erroneous verdict can therefore affect the reward and the critic’s reading of the search that preceded it. The report offers no matched critic trained with ordinary history alone to quantify the effect of hindsight."
       ]
     },
     {
       "id": "interface-robustness",
-      "title": "Token consistency, interface variation, and expert fusion",
+      "title": "A deliberate change and an accidental one",
       "paragraphs": [
-        "The implementation preserves exact rollout tokens instead of reconstructing them through a chat template during training. At approximately 200 turns, the authors observed retokenization drift in around 40% of samples. Their gateway uses the backend generation endpoint to maintain token identity. This is a different problem from an agent choosing a bad action: the learner must first receive an accurate record of the action that was actually sampled.",
-        "A tool interface can become an unintended shortcut. V2.5 varies tool protocols, history handling, and control flow so that a policy cannot depend entirely on one harness’s conventions. Simple white-box harnesses provide relatively clean trajectories; production-style black-box harnesses expose compression, context reorganization, and richer tool use. The report presents this as domain randomization over the agent’s operating interface.",
-        "Five expert policies are subsequently combined through multi-teacher on-policy distillation. The student generates trajectories, and the relevant domain teacher supplies token-level supervision. Long student-generated histories can drift outside the teacher’s reliable operating distribution, so the method starts from teacher trajectories and then downweights or truncates supervision when the two models’ top-token predictions diverge persistently. This limits the supervision supplied on histories where teacher and student predictions persistently disagree."
+        "The team deliberately varied tool conventions, planning prompts and history handling. Mini-swe-agent preserves an uncompressed interaction. Other harnesses can reorganize the conversation. A common test suite can still assess their patches.",
+        "Reconstructing an interaction after the agent has acted poses a different problem. At roughly 200 turns the team saw token discrepancies in about 40% of samples sent back through the chat interface. Its gateway passes tokens directly to the generation backend so the trainer can evaluate the choices actually made.",
+        "The five specialist teachers also encounter unfamiliar histories as the student begins acting independently. Little overlap between likely next tokens reduces the weight of supervision. Persistent disagreement masks subsequent gradients, potentially giving up useful advice along with unreliable guidance."
       ]
     },
     {
       "id": "capability-profile",
-      "title": "Benchmark profile and attribution limits",
+      "title": "What the sandbox audit explains",
       "paragraphs": [
-        "In the report’s comparison, V2.5 scores 65.2 on SWE-Bench Pro and 53.1 on the internal KAT Code Bench, behind Opus 4.8 at 69.2 and 57.3. Its PinchBench average is 94.9, versus 93.5 for Opus 4.8. However, the PinchBench row is explicitly sourced from the public leaderboard on July 2, 2026; it is an exception to the report’s otherwise unified-harness evaluation description.",
-        "The broader capability profile is less uniformly strong. V2.5 records 60.7 on Terminal-Bench 2.1, below all four comparison entries in the table, and 50.3 on SciCode. On the internal KAT Claw Bench, its 85.5 trails GLM-5.2 at 86.8 and Opus 4.8 at 90.7. These results support a repository-focused and tool-use-oriented model, not across-the-board leadership.",
-        "The report does not provide a complete factorial ablation separating environment repairs, data recovery, reward shaping, asymmetric PPO, and distillation. Internal benchmarks also require independent scrutiny of task selection and scoring. The measurements establish the combined system’s reported performance, while the sandbox audit supplies more direct evidence about feedback quality. They leave the contribution of each training component unresolved."
+        "During early V2 work, roughly 16% of sampled attempts encountered sandbox failures. One boundary error could deprive the agent of observations for about 40 further steps. Adjusting reinforcement learning hyperparameters had left the fault intact.",
+        "Releasing container images earlier cut timeout losses from about 6–7% to below 1%. Separately, correcting environment variable overrides reduced corrupted verifier outputs from roughly 6–7% to below 1%. The first repair recovered attempts. The second changed which decisions the trainer had grounds to reward.",
+        "The authors report overall sandbox feedback errors below 2% and approximately tenfold less frequent training collapse after the repairs. Those observations support auditing the execution system before interpreting a run of failures as deteriorating model behaviour.",
+        "StreamLake dates KAT-Coder-Pro-V2.5 to July 7, 2026. In the team’s evaluation on its internal KAT Code Bench, with commits, runtimes, verification commands and Claude Code settings matched, V2.5 passed 53.1% against Opus 4.8’s 57.3%. The PinchBench averages below came from a public leaderboard retrieved July 2, 2026, with less assurance of common controls. Neither comparison isolates the benefit of fixing the verifier.",
+        "Return to the missing pytest message. Before teaching an agent to choose a different command, check whether the test it was promised could have run at all. A reliable answer matters at every earlier turn that will inherit a share of the blame."
       ],
       "table": {
-        "caption": "Selected scores from the report’s Table 4",
+        "caption": "Reported scores for KAT-Coder-V2.5 and Opus 4.8 across the six evaluations in Table 4. Higher scores are better within each row.",
         "headers": [
           "Benchmark",
-          "KAT-Coder-V2.5",
+          "KAT V2.5",
           "Opus 4.8"
         ],
         "rows": [
@@ -109,52 +113,124 @@
             "53.5"
           ]
         ],
-        "note": "* Public leaderboard values retrieved July 2, 2026. The report describes Claude Code as the default unified evaluation harness, with exceptions noted. Table 4 gives point estimates without uncertainty intervals; close rankings should not be read as statistically established differences."
+        "note": "* The team retrieved PinchBench averages from the public leaderboard on July 2, 2026. Claude Code was the stated default harness for the other evaluations. Table 4 gives no uncertainty intervals or per-task costs."
       }
     }
   ],
   "references": [
     {
-      "label": "Original source",
-      "url": "https://arxiv.org/abs/2607.05471"
+      "label": "Technical report, arXiv 2607.05471v1",
+      "url": "https://arxiv.org/abs/2607.05471v1"
     }
   ],
   "evidence": [
     {
-      "claim": "AutoBuilder test-collection gate, scale and construction success",
-      "location": "Section 2.1, p. 4",
-      "source": "https://arxiv.org/abs/2607.05471"
+      "claim": "A recorded tool response says Python could not find pytest. The report lists it under use of nonexistent modules.",
+      "location": "Table 3, p. 24, final row.",
+      "source": "https://arxiv.org/pdf/2607.05471v1"
     },
     {
-      "claim": "Hint recovery reaches roughly 20% of previously zero-pass tasks",
-      "location": "Section 2.2, p. 5",
-      "source": "https://arxiv.org/abs/2607.05471"
+      "claim": "The early KAT-Coder-V2 audit found sandbox failures in roughly 16% of sampled trajectories. A boundary error could erase observations for about 40 subsequent steps. The team had previously tried tuning reinforcement learning hyperparameters.",
+      "location": "Section 4.2.2, p. 11, opening paragraph.",
+      "source": "https://arxiv.org/pdf/2607.05471v1"
     },
     {
-      "claim": "KwaiClawEnv task counts and lengths",
-      "location": "Section 3.3.2, p. 8",
-      "source": "https://arxiv.org/abs/2607.05471"
+      "claim": "Earlier release of container images reduced timeout-invalidated rollouts from about 6–7% to below 1%. Fixing environment variable overrides separately reduced corrupted verifier outputs from about 6–7% of samples to below 1%.",
+      "location": "Section 4.2.2, p. 12, first two paragraphs.",
+      "source": "https://arxiv.org/pdf/2607.05471v1"
     },
     {
-      "claim": "Retokenization drift and sandbox error reduction",
-      "location": "Sections 4.2.1–4.2.2, pp. 10–12",
-      "source": "https://arxiv.org/abs/2607.05471"
+      "claim": "Overall sandbox feedback errors reportedly fell from roughly 16% to below 2%, with an approximately tenfold drop in training-collapse frequency.",
+      "location": "Section 4.2.2, p. 12, closing paragraph, and Section 7, p. 19.",
+      "source": "https://arxiv.org/pdf/2607.05471v1"
     },
     {
-      "claim": "Asymmetric critic and three-tier rewards",
-      "location": "Sections 4.3–4.4, pp. 12–15",
-      "source": "https://arxiv.org/abs/2607.05471"
+      "claim": "Figure 2 shows code and test patches feeding task mining, a collection threshold above 90%, reproducible regression and defect-test outcomes, construction success of 16.5% to 57.2%, and more than 100,000 environments in 12 languages.",
+      "location": "Figure 2, p. 3, upper row, stages 2–6. Section 2.1, p. 4, Verifiable Task Mining and Verifiable Environment Construction.",
+      "source": "https://arxiv.org/pdf/2607.05471v1"
     },
     {
-      "claim": "Five-teacher fusion and drift-aware truncation",
-      "location": "Section 5, pp. 15–17",
-      "source": "https://arxiv.org/abs/2607.05471"
+      "claim": "AutoBuilder separates script preparation from sandbox verification, parses structured results and checks reproducibility. The authors attribute the construction increase to a prepared environment, templates and reusable recipes.",
+      "location": "Section 2.1, p. 4, Verifiable Environment Construction, first two paragraphs.",
+      "source": "https://arxiv.org/pdf/2607.05471v1"
     },
     {
-      "claim": "Benchmark values and PinchBench exception",
-      "location": "Table 4, p. 19",
-      "source": "https://arxiv.org/abs/2607.05471"
+      "claim": "Full task credit requires all designated fail-to-pass and pass-to-pass cases to pass.",
+      "location": "Section 4.4.1, pp. 13–14, Core Task Score.",
+      "source": "https://arxiv.org/pdf/2607.05471v1"
+    },
+    {
+      "claim": "Previously zero-pass tasks reached roughly 20% with hints. Replay starts from the original context with the verified patch fixed and checks for consistency and hint leakage. The diagram places the orange near misses before hinted recovery and replay.",
+      "location": "Figure 2, p. 3, lower row, stages 1–3. Section 2.2, p. 5, Hint-Boosted Rollout Pass Rate.",
+      "source": "https://arxiv.org/pdf/2607.05471v1"
+    },
+    {
+      "claim": "Filtering removes exploitative attempts and evaluates repository conventions, minimality and verification. Hard-coding and test tampering are examples of undesirable success.",
+      "location": "Section 2.2, p. 5, Process-Score-Driven Trajectory Filtering. Figure 2, p. 3, lower row, stage 4.",
+      "source": "https://arxiv.org/pdf/2607.05471v1"
+    },
+    {
+      "claim": "Failed attempts can receive partial rewards from file retrieval measured by an F2 score and unit test pass rates. Malformed tool calls incur penalties.",
+      "location": "Section 4.4.1, p. 14, Standard Behavior Constraints and Failed Trajectory Incentives. Table 1, p. 23, rows 4, 9 and 10.",
+      "source": "https://arxiv.org/pdf/2607.05471v1"
+    },
+    {
+      "claim": "The actor sees available history. The training critic may also receive subsequent turns, test outcomes and patch differences. Its values enter generalized advantage estimation, and inference uses only the actor.",
+      "location": "Sections 4.3.1–4.3.2, pp. 12–13, equations 1–4 and text following equation 4.",
+      "source": "https://arxiv.org/pdf/2607.05471v1"
+    },
+    {
+      "claim": "Training varies tool protocols, history handling and control flow. Mini-swe-agent uses uncompressed trajectories, while other harnesses can reorganize or compress context. Structured tests permit equivalent interfaces for the same task.",
+      "location": "Section 2.2, p. 5, Harness Rewriting for Robustness. Section 4.1, pp. 9–10.",
+      "source": "https://arxiv.org/pdf/2607.05471v1"
+    },
+    {
+      "claim": "At roughly 200 turns the authors observed retokenization drift in about 40% of samples. The gateway uses the backend generation endpoint to preserve rollout tokens.",
+      "location": "Section 4.2.1, pp. 10–11, paragraph spanning the page break.",
+      "source": "https://arxiv.org/pdf/2607.05471v1"
+    },
+    {
+      "claim": "Five teachers provide domain-specific supervision after initialization on teacher histories. Low overlap between top token sets reduces supervision weights, and persistent low overlap masks subsequent gradients.",
+      "location": "Sections 5–5.1, pp. 15–17, equations 6–8 and truncation description on p. 17.",
+      "source": "https://arxiv.org/pdf/2607.05471v1"
+    },
+    {
+      "claim": "The default evaluation harness was Claude Code with tools, context budget, environment and decoding configuration held fixed. Internal KAT Code Bench tasks pin the commit, runtime and verification entry point and record final pass rates.",
+      "location": "Sections 6 and 6.1, p. 17, evaluation protocol and KAT Code Bench description.",
+      "source": "https://arxiv.org/pdf/2607.05471v1"
+    },
+    {
+      "claim": "Internal KAT Claw Bench uses automatic checks and, for some open-ended work, human judgment.",
+      "location": "Section 6.1, p. 18, KAT Claw Bench, second paragraph.",
+      "source": "https://arxiv.org/pdf/2607.05471v1"
+    },
+    {
+      "claim": "KAT-Coder-V2.5 and Opus 4.8 respectively scored 65.2 and 69.2 on SWE-Bench Pro, and 53.1 and 57.3 on KAT Code Bench. The latter difference is 4.2 points.",
+      "location": "Table 4, p. 19, Coding rows, KAT Coder V2.5 and Opus 4.8 columns. Difference calculated from displayed scores.",
+      "source": "https://arxiv.org/pdf/2607.05471v1"
+    },
+    {
+      "claim": "PinchBench averages were 94.9 and 93.5 for KAT and Opus, retrieved July 2, 2026 from the public leaderboard. KAT Claw Bench scores were 85.5 and 90.7, a 5.2-point Opus lead.",
+      "location": "Table 4, p. 19, caption and Claw rows. Difference calculated from displayed scores.",
+      "source": "https://arxiv.org/pdf/2607.05471v1"
+    },
+    {
+      "claim": "KAT and Opus respectively scored 60.7 and 84.6 on Terminal-Bench 2.1 and 50.3 and 53.5 on SciCode. Higher scores receive the top ranking. The table provides point estimates without intervals or costs.",
+      "location": "Table 4, p. 19, caption and AA Coding Index rows.",
+      "source": "https://arxiv.org/pdf/2607.05471v1"
+    },
+    {
+      "claim": "The historical release entry dates KAT-Coder-Pro-V2.5 to July 7, 2026. This is not a statement about current access.",
+      "location": "StreamLake release history, July 7, 2026, KAT-Coder-Pro-V2.5 row.",
+      "source": "https://www.streamlake.com/document/WANQING/mdptas54hptu5uvllco"
     }
   ],
-  "status": "complete"
+  "status": "complete",
+  "schematic": {
+    "src": "images/explainers/kat-v25-editorial-plate.webp",
+    "alt": "Two ceramic test setups have cracks in different places, one in the specimen and the other in its support.",
+    "caption": "AI-generated editorial illustration. The drawing distinguishes a broken specimen from a broken test stand. In a coding agent’s loop, a failure in the judging environment does not establish that the patch is wrong.",
+    "sourceLabel": "Original research source",
+    "sourceUrl": "https://arxiv.org/abs/2607.05471v1"
+  }
 }

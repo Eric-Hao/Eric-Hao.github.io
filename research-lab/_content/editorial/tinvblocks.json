@@ -1,35 +1,34 @@
 {
   "key": "tinvblocks",
   "title": "T-InvBlocks: separating luminance, color, and detail for image rescaling",
-  "standfirst": "A three-branch invertible block separates brightness, color, and fine detail to improve learned downscaling and reconstruction.",
-  "thesis": "Jointly designing the small image and its decoder changes what super-resolution can recover.",
+  "standfirst": "A reversible downscaler loses its guarantee the moment it discards the detail record. T-InvBlocks explores what the thumbnail can carry when the decoder knows exactly what will replace that record.",
+  "thesis": "A fixed replacement for missing detail explains most of the uncompressed 2× gain, while separating color and luminance proves more consequential in the compression-aware comparison.",
   "source": {
     "label": "Plug-and-Play Tri-Branch Invertible Block for Image Rescaling",
-    "url": "https://arxiv.org/abs/2412.13508",
+    "url": "https://arxiv.org/abs/2412.13508v1",
     "kind": "paper"
   },
   "sections": [
     {
       "id": "section-1",
-      "title": "Learning the downscaler and upscaler together",
+      "title": "The half of an inverse the decoder never receives",
       "paragraphs": [
-        "An image service can reduce bandwidth by sending a smaller picture and enlarging it at the destination. If downscaling is fixed, the reconstruction model must infer whatever that operation discarded. Image rescaling offers another option: learn the downscaler and upscaler together, allowing the small image to retain information useful to its eventual decoder.",
-        "T-InvBlocks studies this jointly controlled setting. Its starting point is an invertible rescaling network, whose forward transformation produces a low-resolution image plus a latent representation of details. The reverse transformation reconstructs a high-resolution image from those components. The paper changes how information moves through this network and how the missing latent is supplied at reconstruction time.",
-        "That task definition matters before looking at the unusually high PSNR results. The decoder is paired with a learned encoder. These results cannot be transferred directly to enlarging arbitrary low-resolution images downloaded from the internet."
+        "Suppose a photo service can choose how to make a thumbnail and how to enlarge it later, but only the thumbnail will survive. A fine edge disappears when neighboring colors are averaged. The service could alter the small picture slightly to leave a clue about the edge. Alter it too freely and the thumbnail itself becomes a poor picture.",
+        "An invertible rescaling network offers an appealing starting point. It separates the photograph into a small image and a representation of the remaining detail. Keep both and the network knows how to run the calculation backward. Discard the second output and the decoder has to supply something in its place.",
+        "The authors of T-InvBlocks ask what happens if the downscaler knows in advance exactly what its partner will supply. They also give the detail a route into two parts of the picture that will actually make the trip."
       ]
     },
     {
       "id": "section-2",
-      "title": "Three invertible streams",
+      "title": "What the diagonal arrows carry",
       "paragraphs": [
-        "A Haar wavelet transform first separates low-frequency image content from high-frequency components. Conventional invertible blocks process the low-frequency content in RGB and place the high-frequency content in a second branch. T-InvBlocks converts the low-frequency component to YCbCr, separating luminance, Y, from the two chrominance channels, Cb and Cr. Fine detail becomes the third branch.",
-        "The streams exchange information in an ordered sequence. The chrominance update uses the original high-frequency and luminance inputs. The luminance update then uses the updated chrominance and original high-frequency input. Finally, an affine transformation updates the high-frequency branch using both updated low-frequency branches. Its scale is expressed as an exponential, keeping it nonzero.",
-        "Figure 2 is useful because the arrows show why this remains invertible. At reversal, the updated color and luminance streams are available to undo the high-frequency affine transformation. The recovered high-frequency stream then allows the luminance addition to be subtracted, followed by the chrominance addition. The neural functions inside these updates need not themselves be invertible; the coupling arrangement makes the overall block reversible."
+        "Follow the four colored squares into the Haar transform in Figure 2. The average emerges as A, alongside changes in the horizontal, vertical and diagonal directions. The earlier IRN design works on the average in RGB. Here that upper route divides again. The top line carries the color differences Cb and Cr, the middle line carries luminance Y, and the bottom line carries the directional detail.",
+        "Imagine an edge cutting through those squares. Its strongest evidence may travel along the bottom line. Follow the rising diagonal arrows to the addition signs. They allow that evidence to modify the color differences and brightness separately. Both modifications have a chance of surviving in the thumbnail even if the decoder never sees the original detail values."
       ],
       "figure": {
         "src": "images/source/tinvblocks-1.webp",
         "alt": "The tri-branch invertible block",
-        "caption": "Figure 2. The three paths carry chrominance, luminance, and high-frequency features. The ordered additive and affine updates allow reversal even though the internal transformation networks are ordinary learned functions.",
+        "caption": "Figure 2. Trace the diagonal arrows rising from the bottom path to the first two addition signs. Detail can influence both color and brightness before those updated paths feed back into the multiplication and addition on the bottom path.",
         "sourceLabel": "Original paper, Figure 2",
         "sourceUrl": "https://arxiv.org/abs/2412.13508"
       },
@@ -37,61 +36,131 @@
     },
     {
       "id": "section-3",
-      "title": "Reconstructing with a zero detail latent",
+      "title": "Why the order makes the block reversible",
       "paragraphs": [
-        "Invertible does not mean a smaller transmitted image can losslessly contain every possible larger image. The forward mapping preserves information in the pair consisting of the image and the detail latent. In practical rescaling, that latent is not transmitted. Reconstruction must choose something to replace it, so exact algebraic inversion no longer guarantees recovery of the original photograph.",
-        "IRN uses a case-independent Gaussian latent; SAIN uses a learned Gaussian mixture. The authors observe that replacing sampled detail with zeros can already work well, and that SAIN’s learned mixture is close to a zero-centered unimodal distribution. They therefore train reconstruction with an all-zero latent.",
-        "Consider a learned downscaler encoding a thin diagonal line. If the decoder receives an independently sampled latent, that sample cannot reliably specify the original line’s precise position. A fixed latent removes this source of variation and makes the encoder-decoder pair rely on the transmitted image. This is an explanatory example of the objective, not evidence that arbitrary high-frequency information can survive unlimited compression. The low-resolution image is also constrained to remain visually close to bicubic downsampling.",
-        "As the transmitted image shrinks, its information budget becomes tighter. The invertible block can improve how that budget is used, but discarding the detail latent still leaves ambiguity at reconstruction time."
+        "The block first adds information from luminance and detail to the color channels. It then updates luminance using the revised colors and the original detail. Finally the two updated parts determine how much to multiply and shift the detail values. The exponential in Equation 2 keeps the multiplier positive.",
+        "Run the calculation backward with all outputs available. The updated colors and luminance suffice to calculate the offset and multiplier again. Subtraction and division recover the detail. That makes it possible to undo the luminance addition, then the color addition. Even complicated convolutional functions fit this scheme because the inverse can evaluate them again on the same inputs.",
+        "At the end of downscaling, the two upper paths recombine and return to the original color space to form the small image $y$. Exact reversal requires the pair $(y,z)$, where $z$ is the remaining detail representation. The practical problem starts when only $y$ reaches the recipient.",
+        "IRN draws a replacement from a standard normal distribution. A fresh independent sample carries no information about which edge disappeared from this particular photograph. It also gives the decoder a potentially different starting point each time it receives the same thumbnail.",
+        "T-IRN sets $z=0$ in training and testing and drops the loss that matched a probability distribution. Equation 4 retains a penalty for errors in the reconstructed photograph and another for departures from a bicubic thumbnail. The authors suspect that a predictable decoder encourages the encoder to put more useful clues into the picture within that constraint."
       ]
     },
     {
       "id": "section-4",
-      "title": "Reconstruction gains at 2× and 4×",
+      "title": "Give the old decoder zeros first",
       "paragraphs": [
-        "On two-times rescaling, Table 1 gives T-IRN 45.46 dB on the DIV2K validation set, compared with IRN’s 44.32 dB. On Urban100, the corresponding values are 41.05 and 39.92 dB. The two-times model has 1.57 million parameters, versus 1.67 million for IRN. These gains support the proposed information organization in this particular encoder-decoder setting.",
-        "Four-times rescaling tells a more restrained story. DIV2K improves only from 35.07 to 35.10 dB, while Urban100 falls from 31.41 to 31.19 dB. The four-times T-IRN model also grows to 4.67 million parameters, compared with 4.35 million. A blanket claim of better reconstruction with fewer parameters would therefore be inaccurate.",
-        "The ablation is especially informative. Simply putting IRN’s low-frequency branch into YCbCr reduces Set14 performance from 40.79 to 40.47 dB. The all-zero strategy raises it to 41.37 dB, and the complete T-IRN reaches 41.70 dB. The useful intervention is the combination of branch-specific processing and training strategy, rather than color conversion by itself."
+        "Table 3 offers a simple way to judge how much credit the new block deserves. On DIV2K validation images at 2×, ordinary IRN reached 44.32 dB. Supplying IRN with zeros raised that to 45.18 dB. The complete T-IRN reached 45.46 dB. The simpler intervention already accounts for 0.86 dB of the 1.14 dB separating the systems.",
+        "Higher PSNR here means lower mean squared error in brightness. Each decoder receives a small image made by its own downscaler. This is a test of cooperation between the two ends, with little bearing on how well the decoder could enlarge an arbitrary thumbnail found elsewhere.",
+        "Converting IRN’s low frequencies to YCbCr while keeping its original two branches actually lowered DIV2K PSNR to 44.02 dB. The full three-branch arrangement improved on the zero-input control by 0.28 dB on DIV2K and 0.50 dB on Urban100. The opportunity to update the channels separately appears to matter.",
+        "At 4×, the thumbnail has one-sixteenth of the original pixels. T-IRN and IRN came close on DIV2K at 35.10 and 35.07 dB respectively. On Urban100 the new model fell behind at 31.19 against 31.41 dB.",
+        "The smaller space for clues is a plausible explanation. The authors also moved to two downscaling stages, changed the network depth and shortened T-IRN training from 800,000 to 600,000 iterations. Without the same component comparisons at 4×, the fate of the zero-input advantage remains uncertain."
       ]
     },
     {
       "id": "section-5",
-      "title": "Rescaling through JPEG compression",
+      "title": "A thumbnail that goes through JPEG",
       "paragraphs": [
-        "The paper also integrates the block into SAIN, which models a more practical transmission pipeline: downscale, compress the small image, then reconstruct. JPEG creates a complication for learned rescaling because the very perturbations that encode reconstruction information may be damaged by quantization. T-SAIN retains the compression-aware framework while replacing its relevant invertible blocks.",
-        "Table 2 evaluates reconstruction on DIV2K after JPEG compression at several quality factors. For four-times rescaling and quality factor 50, T-SAIN reaches 29.43 dB versus SAIN’s 29.05 dB. At quality factor 90, the values are 30.92 and 30.31 dB. T-SAIN has 5.45 million parameters in this setting, compared with 6.49 million for SAIN.",
-        "These comparisons are more informative than comparing only against bicubic downscaling followed by a generic super-resolution model. SAIN already optimizes the transmission pipeline and accounts for compression. Improving that baseline indicates the block remains useful when an external codec interferes with the learned representation.",
-        "The practical limits follow from the same mechanism. Deployment needs the compatible downscaling pipeline; unknown edits, different codecs, or repeated recompression may alter the learned representation. The reported JPEG quality-factor sweep is evidence for those tested conditions, not a guarantee across every image-processing chain."
+        "A service that saves its thumbnails as JPEGs has another problem. Compression can disturb the very clues the downscaler learned to leave. The authors start here from SAIN, which simulates compression during training and models missing detail with a Gaussian mixture. T-SAIN replaces blocks in the downscaler and simulator and uses zeros for reconstruction.",
+        "The team trained at JPEG quality 75. At test quality 80 on DIV2K validation images enlarged fourfold, SAIN scored 30.13 dB. Supplying zeros alone gave 30.12 dB. Converting the low-frequency branch to YCbCr alone brought the score to 30.47 dB, and full T-SAIN reached 30.69 dB.",
+        "The authors suggest that working in JPEG’s color space helps anticipate compression damage. The color conversion also beat the zero-input control at qualities 50 and 70. Comparing this result with uncompressed IRN changes both the baseline and the scale, so JPEG’s individual contribution remains uncertain.",
+        "For a designer who controls both ends, the useful first experiment depends on the route the thumbnail takes. Predictable decoding did most of the work in the uncompressed 2× case. Once a compression simulator entered the system, the more revealing question was how to preserve clues in the channels JPEG would process."
       ]
     }
   ],
   "references": [
     {
-      "label": "Original paper",
-      "url": "https://arxiv.org/abs/2412.13508"
+      "label": "Read the version discussed here (arXiv 2412.13508v1)",
+      "url": "https://arxiv.org/abs/2412.13508v1"
     }
   ],
   "evidence": [
     {
-      "claim": "Invertible three-branch updates and zero latent",
-      "location": "Sections 3.1–3.3; Equations 2–4",
-      "source": "https://arxiv.org/abs/2412.13508"
+      "claim": "At 2× on DIV2K validation, IRN scored 44.32 dB, IRN with zeros 45.18 dB and T-IRN 45.46 dB. Differences from IRN are 0.86 and 1.14 dB, respectively.",
+      "location": "Page 6, Table 3, DIV2K column and Section 4.2, Ablation Study. Page 5, Section 4.1 identifies the validation split.",
+      "source": "https://arxiv.org/pdf/2412.13508v1"
     },
     {
-      "claim": "Two-times gains and mixed four-times results",
-      "location": "Table 1",
-      "source": "https://arxiv.org/abs/2412.13508"
+      "claim": "IRN jointly learns downscaling and upscaling and uses a case-independent standard normal latent. Only the low-resolution image is retained. A fresh independent sample cannot identify the original photograph.",
+      "location": "Pages 1–2, Sections 1 and 2, Image Rescaling. Page 3, Section 3.1 gives $[x_l,x_h]\\leftrightarrow[y,z]$ and $z\\sim\\mathcal{N}(0,1)$. The implication about an independent draw follows from this specification.",
+      "source": "https://arxiv.org/pdf/2412.13508v1"
     },
     {
-      "claim": "Color-only and zero-latent ablations",
-      "location": "Table 3",
-      "source": "https://arxiv.org/abs/2412.13508"
+      "claim": "The authors hypothesize that fixing the latent encourages the low-resolution image to carry information useful for reconstructing detail.",
+      "location": "Page 4, Section 3.3, paragraph beginning with the adoption of $z=0$ in training and testing.",
+      "source": "https://arxiv.org/pdf/2412.13508v1"
     },
     {
-      "claim": "JPEG QF 50 and 90 results",
-      "location": "Table 2",
-      "source": "https://arxiv.org/abs/2412.13508"
+      "claim": "Figure 2 shows Haar bands A, H, V and D, a split of the low-frequency path into chrominance and luminance, and the lower high-frequency path feeding both upper additions. IRN processes low frequencies in RGB.",
+      "location": "Page 1, Figure 1 and caption. Page 3, Figure 2 and Sections 3.1–3.2. Page 4, Equation 2 identifies the contributions to the additions.",
+      "source": "https://arxiv.org/pdf/2412.13508v1"
+    },
+    {
+      "claim": "Chrominance is updated from original detail and luminance, then luminance from updated chrominance and original detail. Both updated paths determine the exponential scale and additive offset for detail. The inverse recovers detail, luminance and chrominance in that order by reusing the convolutional functions.",
+      "location": "Page 4, Section 3.2, Equations 2 and 3 and the paragraph describing the eight densely connected convolutional functions. Positivity follows from the exponential in Equation 2.",
+      "source": "https://arxiv.org/pdf/2412.13508v1"
+    },
+    {
+      "claim": "The downscaler recombines the two low-frequency paths and converts back to the original color space to produce $y$. The invertible output pair includes $z$, so replacing it with zero removes the guarantee of exact inversion.",
+      "location": "Page 3, Section 3.1, description of $[x_y,x_c,x_h]\\leftrightarrow[y,z]$. Page 4, Sections 3.2–3.3, Equation 3 and all-zero strategy. The limit on exact recovery follows from substituting for the original output.",
+      "source": "https://arxiv.org/pdf/2412.13508v1"
+    },
+    {
+      "claim": "T-IRN sets $z=0$ in training and testing, removes distribution matching and retains high-resolution reconstruction and low-resolution bicubic matching losses.",
+      "location": "Page 4, Sections 3.3–3.4, Equation 4 and accompanying loss definitions.",
+      "source": "https://arxiv.org/pdf/2412.13508v1"
+    },
+    {
+      "claim": "At 2×, IRN versus IRN with YCbCr scores 40.79 versus 40.47 on Set14, 39.92 versus 39.33 on Urban100 and 44.32 versus 44.02 dB on DIV2K. IRN with zeros versus T-IRN scores 41.37 versus 41.70, 40.55 versus 41.05 and 45.18 versus 45.46 dB, yielding gains of 0.33, 0.50 and 0.28 dB.",
+      "location": "Page 6, Table 3, all four rows, and Section 4.2, Ablation Study.",
+      "source": "https://arxiv.org/pdf/2412.13508v1"
+    },
+    {
+      "claim": "The authors trained on 800 DIV2K training images and evaluated PSNR and SSIM on the Y channel. Higher PSNR corresponds to lower mean squared error for a fixed peak intensity. The 2× T-IRN used 800,000 iterations and 1.57 million parameters versus IRN’s 1.67 million.",
+      "location": "Page 5, Section 4.1, Datasets and Settings and Implementation Details, and Table 1, 2× IRN and T-IRN rows. Metric direction follows from the definition of PSNR.",
+      "source": "https://arxiv.org/pdf/2412.13508v1"
+    },
+    {
+      "claim": "At 4×, T-IRN used two downscaling modules with an additional block and 600,000 iterations. T-IRN versus IRN had 4.67 versus 4.35 million parameters, 35.10 versus 35.07 dB on DIV2K and 31.19 versus 31.41 dB on Urban100. Reducing each dimension by four leaves one-sixteenth of the pixels.",
+      "location": "Page 5, Section 4.1, Implementation Details, and Table 1, 4× IRN and T-IRN rows. Pixel fraction is derived from the spatial scale.",
+      "source": "https://arxiv.org/pdf/2412.13508v1"
+    },
+    {
+      "claim": "The paper reports the IRN component ablation at 2× only, leaving the separate effect of zeros at 4× unresolved.",
+      "location": "Page 6, Section 4.2, Ablation Study and Table 3 caption. Page 5, Table 1 reports the full 4× models.",
+      "source": "https://arxiv.org/pdf/2412.13508v1"
+    },
+    {
+      "claim": "SAIN uses a compression simulator and learned Gaussian mixture. T-SAIN substitutes three-branch blocks in the downscaler and simulator and replaces the mixture with zeros. Training used 600,000 iterations and JPEG quality 75.",
+      "location": "Page 3, Section 3.1. Page 4, Figure 3. Page 5, end of Section 3.4 and Section 4.1, Implementation Details.",
+      "source": "https://arxiv.org/pdf/2412.13508v1"
+    },
+    {
+      "claim": "At 4× on DIV2K validation and JPEG quality 80, PSNR was 30.13 dB for SAIN, 30.12 for SAIN with zeros, 30.47 for SAIN with YCbCr and 30.69 for T-SAIN. Parameter counts were 6.49 million for SAIN and its variants and 5.45 million for T-SAIN.",
+      "location": "Page 7, Table 4, Param and QF=80 columns. Page 5, Section 4.1 specifies DIV2K validation and Y-channel evaluation.",
+      "source": "https://arxiv.org/pdf/2412.13508v1"
+    },
+    {
+      "claim": "At JPEG qualities 50 and 70, SAIN with YCbCr scored 29.28 and 30.13 dB against 29.15 and 29.87 dB for SAIN with zeros. The authors attribute the color-space benefit tentatively to JPEG alignment.",
+      "location": "Pages 6–7, Section 4.3, Ablation Study. Page 7, Table 4, QF=50 and QF=70 columns.",
+      "source": "https://arxiv.org/pdf/2412.13508v1"
+    },
+    {
+      "claim": "At 4×, T-SAIN versus SAIN scored 28.08 versus 27.90, 29.43 versus 29.05, 30.34 versus 29.83, 30.69 versus 30.13 and 30.92 versus 30.31 dB at JPEG qualities 30, 50, 70, 80 and 90. The differences are 0.18, 0.38, 0.51, 0.56 and 0.61 dB.",
+      "location": "Page 6, Table 2, 4× SAIN and T-SAIN rows. Section 4.3 gives a narrower approximate range than the displayed values support.",
+      "source": "https://arxiv.org/pdf/2412.13508v1"
+    },
+    {
+      "claim": "The color-space ablations differ in baseline, scale and compression regime. The proposed fixed-scale JPEG bypass comparison is a prediction test, not a reported result.",
+      "location": "Page 6, Table 3 and Section 4.2, 2× IRN. Page 7, Table 4 and Section 4.3, 4× SAIN with JPEG.",
+      "source": "https://arxiv.org/pdf/2412.13508v1"
     }
   ],
-  "status": "complete"
+  "status": "complete",
+  "schematic": {
+    "src": "images/explainers/tinvblocks-field-plate.svg",
+    "alt": "Layered luminance, chroma and detail planes diverge, with luminance and chroma reaching the thumbnail while the separate detail path ends.",
+    "caption": "Schematic. The small image carries luminance and color, but the separate detail representation is not transmitted in standard rescaling. Exact inversion would need it; the illustrated decoder instead uses a fixed replacement.",
+    "sourceLabel": "Original research source",
+    "sourceUrl": "https://arxiv.org/abs/2412.13508v1"
+  }
 }

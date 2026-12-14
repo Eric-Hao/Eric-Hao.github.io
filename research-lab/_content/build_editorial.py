@@ -49,6 +49,11 @@ def validate(record):
   if section.get('figure_after') is not None and (not section.get('figure') or not 1 <= section['figure_after'] <= len(section['paragraphs'])): raise ValueError(f'{key}: invalid figure placement')
   if table := section.get('table'):
    if not all(len(row) == len(table['headers']) for row in table['rows']): raise ValueError(f'{key}: malformed table')
+ if schematic := record.get('schematic'):
+  path = schematic.get('src', '')
+  if not re.fullmatch(r'images/explainers/[a-z0-9_-]+[.](svg|png|webp|jpg)', path) or not (ROOT / path).is_file(): raise ValueError(f'{key}: missing schematic {path}')
+  if not all(schematic.get(n) for n in ('alt', 'caption', 'sourceLabel', 'sourceUrl')): raise ValueError(f'{key}: incomplete schematic provenance')
+  safe_url(schematic['sourceUrl'])
  if re.search('[\u4e00-\u9fff]', json.dumps(record, ensure_ascii=False)): raise ValueError(f'{key}: non-English copy')
  if record['status'] == 'complete' and not record.get('evidence'): raise ValueError(f'{key}: evidence required')
  return record
@@ -160,8 +165,10 @@ def build_index(records):
  (ROOT / 'index.html').write_text('\n'.join(parts))
 
 
-def render_figure(figure):
- return f'''<figure class="paper-figure"><button class="figure-open" data-image="../../{e(figure['src'])}" data-caption="{e(figure['caption'])}" type="button" aria-label="Enlarge figure: {e(figure['alt'])}"><img src="../../{e(figure['src'])}" alt="{e(figure['alt'])}" loading="lazy"></button><figcaption>{rich(figure['caption'])}<span class="figure-source">Source: <a href="{safe_url(figure['sourceUrl'])}" target="_blank" rel="noopener noreferrer">{e(figure['sourceLabel'])} <span class="arrow-icon" aria-hidden="true"></span></a></span></figcaption></figure>'''
+def render_figure(figure, *, schematic=False):
+ classes = "paper-figure mechanism-figure" if schematic else "paper-figure"
+ figure_anchor = ' id="overview-illustration"' if schematic else ''
+ return f'''<figure class="{classes}"{figure_anchor}><button class="figure-open" data-image="../../{e(figure['src'])}" data-caption="{e(figure['caption'])}" type="button" aria-label="Enlarge figure: {e(figure['alt'])}"><img src="../../{e(figure['src'])}" alt="{e(figure['alt'])}" loading="lazy"></button><figcaption>{rich(figure['caption'])}<span class="figure-source">Source: <a href="{safe_url(figure['sourceUrl'])}" target="_blank" rel="noopener noreferrer">{e(figure['sourceLabel'])} <span class="arrow-icon" aria-hidden="true"></span></a></span></figcaption></figure>'''
 
 
 def build_article(paper, record, records):
@@ -183,11 +190,13 @@ def build_article(paper, record, records):
  parts.append('</nav></details></aside><article class="article-body">')
  if record['status'] != 'complete': parts.append('<div class="source-notice" role="note"><strong>Source unavailable</strong><p>The original manuscript is needed before a research explanation can be published. No conclusions have been reconstructed from the previous article.</p></div>')
 
- for section in record['sections']:
+ for section_number, section in enumerate(record['sections']):
   parts.append(f'<section id="{e(section["id"])}" class="essay-section{ " essay-intro" if section.get("intro") else "" }">')
   if not section.get('intro'): parts.append(f'<h2>{e(section["title"])}</h2>')
   for i, paragraph in enumerate(section['paragraphs'], 1):
    parts.append(f'<p>{rich(paragraph)}</p>')
+   if section_number == 0 and i == 1 and (schematic := record.get('schematic')):
+    parts.append(render_figure(schematic, schematic=True))
    if section.get('figure') and section.get('figure_after') == i: parts.append(render_figure(section['figure']))
   if equation := section.get('equation'): parts.append(f'<div class="equation" data-math="{e(equation)}" data-display="true"></div>')
   if section.get('figure') and not section.get('figure_after'): parts.append(render_figure(section['figure']))
@@ -205,10 +214,11 @@ def build_article(paper, record, records):
    parts.append('</tbody></table></div>')
    if table.get('note'): parts.append(f'<p class="table-note">{rich(table["note"])}</p>')
   parts.append('</section>')
- parts.append(f'<section class="paper-details" id="citation"><p class="eyebrow">{'Original publication' if record['status'] == 'complete' else 'Unverified catalog entry'}</p><h2>{e(paper["title"])}</h2><p class="paper-authors">{e(paper["authors"])}</p><p>{e(paper["venue"])}</p>')
+ paper_citation = paper.get('paperCitation', {})
+ parts.append(f'<section class="paper-details" id="citation"><p class="eyebrow">{'Original publication' if record['status'] == 'complete' else 'Unverified catalog entry'}</p><h2>{e(paper["title"])}</h2><p class="paper-authors">{e(paper["authors"])}</p><p>{e(paper_citation.get("display", paper["venue"]))}</p>')
  if record.get('publicationNote'): parts.append(f'<p>{e(record["publicationNote"])}</p>')
  parts.append('<div class="article-actions">')
- if paper.get('url'): parts.append(f'<a href="{safe_url(paper["url"])}" target="_blank" rel="noopener noreferrer">Read the original paper <span class="arrow-icon" aria-hidden="true"></span></a>')
+ if paper_url := paper_citation.get("url", paper.get("url")): parts.append(f'<a href="{safe_url(paper_url)}" target="_blank" rel="noopener noreferrer">{e(paper_citation.get("label", "Read the original paper"))} <span class="arrow-icon" aria-hidden="true"></span></a>')
  for link in paper.get('links', []): parts.append(f'<a href="{safe_url(link["url"])}" target="_blank" rel="noopener noreferrer">{e(link["label"])} <span class="arrow-icon" aria-hidden="true"></span></a>')
  parts.append('</div>')
  bib_path = ROOT / 'citations' / f'{key}.bib'
@@ -238,7 +248,7 @@ def main():
  (ROOT / 'site.css').write_text((ROOT / '_content' / 'styles' / 'research.css').read_text())
  build_index(records)
  for paper in CATALOG: build_article(paper, records[paper['image']], records)
- (ROOT / 'data.js').write_text('const papers = ' + json.dumps([{**paper, 'headline': records[paper['image']]['title']} for paper in CATALOG], ensure_ascii=False, indent=2) + ';\n')
+ (ROOT / 'data.js').write_text('const papers = ' + json.dumps([{**{k: v for k, v in paper.items() if k != 'paperCitation'}, 'headline': records[paper['image']]['title']} for paper in CATALOG], ensure_ascii=False, indent=2) + ';\n')
  # Small, independently implemented KaTeX build step; no previous reader code.
  subprocess.run(['node', str(ROOT / '_content' / 'render_math.mjs')], check=True)
  print(f'Built index and {len(records)} English editorial routes.')

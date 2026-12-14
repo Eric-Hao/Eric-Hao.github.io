@@ -1,8 +1,8 @@
 {
   "key": "kat-v25-dev",
   "title": "Introducing KAT-Coder-V2.5-Dev",
-  "standfirst": "The open-weight, 35B-parameter mixture-of-experts model adapts the V2.5 training recipe with penalties for excessive tool calls, failed calls, and repetition.",
-  "thesis": "Behavior-specific rewards stabilize the reported Dev training run; benchmark results remain sensitive to the execution harness and tool compatibility.",
+  "standfirst": "In early training, a smaller coding model sometimes issued more than 70 tool calls in a turn. Teaching it to pace its search helped stabilize training, with uneven returns across terminal interfaces.",
+  "thesis": "Dev improved on its Qwen base across three repository benchmarks under Claude Code. In terminal tasks, the choice of harness changed which model led.",
   "source": {
     "label": "Official model card",
     "url": "https://huggingface.co/Kwaipilot/KAT-Coder-V2.5-Dev",
@@ -11,32 +11,37 @@
   "sections": [
     {
       "id": "release-boundary",
-      "title": "The open-weight, text-only release",
+      "title": "The cost of asking before reading",
       "paragraphs": [
-        "KAT-Coder-V2.5-Dev adapted the V2.5 training recipe to an open-weight, text-only model. Its repository history begins on July 23, 2026; that date identifies the repository record, not a separately confirmed release announcement.",
-        "A coding model can produce a correct-looking answer while failing to interact reliably with its tools. The KAT-Coder-V2.5-Dev model card makes that distinction concrete: early reinforcement learning encouraged bursts of parallel tool calls that destabilized training. The release is a useful case study in adapting a general model to an agent loop, where malformed actions and repeated content consume context and prevent otherwise plausible plans from executing.",
-        "Dev is an open-weight, text-only model built on Qwen3.6-35B-A3B, with 35 billion total parameters and three billion activated parameters. The card identifies an Apache-2.0 license and distributes language-model weights and configuration in Transformers format. It explicitly excludes vision and multimodal components. This is therefore not an open-weight copy of every capability associated with the broader KAT-Coder-V2.5 service, and the activated parameter count should not be mistaken for the total memory needed to host its weights."
+        "Suppose a coding agent requests every file that might explain a failing test. The first reply identifies the module responsible. A human developer could stop looking and open that module’s caller. An agent that issued all its requests together has already committed to receiving the rest, possibly filling its conversation before it can act on the clue.",
+        "Batching independent requests has an obvious attraction. The agent can gather evidence without waiting for a fresh decision after every file. The difficult judgment is which requests remain useful once the first answer comes back.",
+        "For the team adapting Qwen3.6-35B-A3B into KAT-Coder-V2.5-Dev, that judgment became a training problem. The software executing the calls could see a search running out of room well before a final test reported whether the model had fixed the bug."
       ]
     },
     {
       "id": "training-collapse",
-      "title": "Stabilizing reinforcement learning with tool-use penalties",
+      "title": "What the final grade threw away",
       "paragraphs": [
-        "The recipe begins with supervised fine-tuning on 127,000 examples, followed by reinforcement learning. The authors say that a simple binary reward caused collapse as early as the second epoch. Inspection found increasing numbers of parallel tool calls within one turn, occasionally exceeding 70. This expanded context rapidly and produced invalid trajectories and execution errors. A final pass/fail signal did not adequately constrain the path used to pursue success.",
-        "The adapted reward penalizes excessive parallelism, failed calls, empty tool-call blocks, and substantial repetition. The authors report stable training for ten epochs after these changes. Abnormal tool labels fall from 9.34% to 0.28%, while single-turn continuous repetition falls from 0.34% to zero in their reported measurements. Those are behavior-specific observations, not evidence that every failure mode or repetitive response has been eliminated."
+        "The team began with a mixture of experts that activates 3 billion of its 35 billion parameters at a time. The repository, created July 23, 2026, released the text-only checkpoint under Apache 2.0. Its Transformers weights and configuration omit the vision and multimodal components.",
+        "After supervised fine-tuning on 127,000 examples, the team tried reinforcement learning with a binary success reward. Training collapsed as early as the second epoch. Reviewing the interactions, the authors found larger and larger batches of parallel calls, occasionally exceeding 70 in a turn. They link that behaviour to rapid context growth, execution errors and invalid attempts.",
+        "A zero at the end of an invalid attempt makes poor use of the evidence available along the way. An agent might have found the right file before burying it under further replies. Another might have read the file carefully, proposed a plausible fix and failed a difficult test. The same grade gives little guidance about which habit to change.",
+        "The broader V2.5 training design already gave unsuccessful agents credit for progress recorded by the harness. For Dev, the team added penalties for excessive parallel requests, failed calls, empty tool-call blocks and extensive repetition. This made a wasteful batch visible to the trainer even when some requests inside it were useful.",
+        "There is a judgment embedded in those penalties. A failed request can reveal something valuable about an unfamiliar repository. It can also reflect a failure of the software executing a perfectly good command. The quality of the execution record matters more once individual failures carry a price."
       ]
     },
     {
       "id": "inherited-recipe",
-      "title": "Inherited rollout and verifier infrastructure",
+      "title": "Following a request back to the weights",
       "paragraphs": [
-        "Four inherited design choices support this adaptation. Token-in/token-out consistency keeps rollout tokens identical to training tokens. Truncated importance sampling limits extreme weights arising when asynchronous rollouts use older policies. Sandbox and verifier validation prevents infrastructure failures from becoming false negative rewards. Hierarchical execution rewards give partial credit for meaningful progress rather than treating every unfinished attempt as equally uninformative.",
-        "The figure shows the broader V2.5 infrastructure that the Dev card says it retains. The gateway connects harnesses, rollout workers, environments, and the training buffer. It is not a Dev-specific training curve or a direct measurement of this checkpoint. That distinction is important because the card describes a reused recipe with additional behavior-specific adaptations, rather than publishing a fully isolated experiment for every component."
+        "Figure 4 comes from the broader V2.5 technical report. Trace a request from an agent harness at the top through the gateway to the environment on the right. Along the bottom, the experience buffer passes samples to the trainer. Updated weights return to the workers generating attempts on the left. The Dev model card specifies which safeguards the smaller model inherited.",
+        "Checks on the sandbox and verifier reduce the risk of blaming a model for an infrastructure failure. Preserving the exact tokens between generation and training keeps a chat template from changing the example after the fact.",
+        "Meanwhile a worker can finish an attempt using older weights after the trainer has moved on. The statistical correction for that difference can give an individual example considerable influence. Truncated importance sampling caps unusually large corrections.",
+        "With partial rewards and the additional penalties, the team reported ten stable epochs. Abnormal tool labels fell from 9.34% to 0.28%, and continuous repetition within a turn fell from 0.34% to zero in the reported sample. The card gives no run with partial rewards alone. It therefore leaves open how much stability the extra penalties bought."
       ],
       "figure": {
         "src": "images/source/kat-rl-infra.webp",
         "alt": "V2.5 reinforcement-learning infrastructure linking agent harnesses, gateway, sandboxes, rollout engine and trainer.",
-        "caption": "Infrastructure from the V2.5 technical report, Figure 4, whose key designs the Dev model card says it retains. This is not a Dev-specific reward curve.",
+        "caption": "Follow the samples arrow from the experience buffer to the trainer, then the weight sync arrow back to the rollout workers. Figure 4 of the V2.5 report shows how different harnesses can feed a shared training loop. The Dev card identifies which parts of that design it retained.",
         "sourceLabel": "KAT-Coder-V2.5 technical report, Figure 4",
         "sourceUrl": "https://arxiv.org/html/2607.05471v1"
       },
@@ -44,15 +49,16 @@
     },
     {
       "id": "benchmark-context",
-      "title": "Benchmark results and harness sensitivity",
+      "title": "An average that fits neither terminal",
       "paragraphs": [
-        "The card reports 69.40 on SWE-bench Verified, 63.00 on SWE-bench Multilingual, and 45.96 on SWE-bench Pro. The corresponding base-model scores in its table are 64.40, 57.00, and 40.63. All entries were reproduced in-house from public checkpoints, rather than copied from each model’s official report. These software-engineering evaluations use Claude Code 2.1.195, pass@1, temperature 1.0, top-p 0.95, and a 256K context budget.",
-        "Terminal-Bench 2.1 illustrates how sensitive the result remains to agent software. Dev scores 32.60 with Terminus-2 and 49.44 with Claude Code; the highlighted 41.02 is their average. Reporting only that average hides a substantial deployment choice. PinchBench uses OpenClaw 2026.3.13 and reports 93.43; SciCode reports 44.20 under a separate decoding configuration.",
-        "The authors explicitly flag that their base-model SWE results differ from official results by approximately ten percentage points, which they attribute to harness versions and evaluation differences. They also identify unsupported MultiEdit calls and context overflow as problems for some comparison models. These disclosures narrow the meaning of the ranking: it measures compatibility and performance in this particular pipeline, not an intrinsic ordering independent of tools.",
-        "Each model was evaluated once per dataset, except for retesting obvious errors, so the card does not establish run-to-run uncertainty. The reported gains over the base model apply to this in-house setup. The tool-call measurements provide a complementary view of the adaptation: they track behaviors targeted by the reward changes, while the benchmark table measures task outcomes inside specific harnesses."
+        "The original Qwen checkpoint gives a useful baseline because the team ran both models in-house. On SWE-bench Verified, Dev solved 69.40% on the first attempt against 64.40% for Qwen. All three repository suites used Claude Code 2.1.195, a 256K-token context, temperature 1.0 and top-p 0.95. Dev led on each.",
+        "The team’s base scores differed from Qwen’s official results by roughly ten percentage points across those suites, more than any measured gain. The authors suggest harness versions and test-set optimizations by Qwen as possibilities. Using the in-house baseline avoids importing that discrepancy into the comparison.",
+        "Terminal-Bench 2.1 makes the choice of harness especially consequential. With temperature 0.7, top-p 1.0 and the same 256K budget, Dev led Qwen by 20.24 points under Claude Code and trailed by 2.23 under Terminus-2. Their published means give Dev a nine-point advantage.",
+        "The card’s examples of unsupported MultiEdit requests concern other checkpoints. They cannot explain this reversal. The team ran each model once per evaluation set apart from retests for obvious errors, so the smaller margin deserves caution.",
+        "A developer deciding how to run Dev would learn more from the corresponding terminal result than from the mean. The training record shows a model bringing runaway calls under control. How effectively it spends the room that frees up still depends on the program answering those calls."
       ],
       "table": {
-        "caption": "In-house results reported in the official Dev model card",
+        "caption": "Dev and its Qwen base model in the team’s own evaluations. Higher pass@1 scores indicate more successful first attempts.",
         "headers": [
           "Benchmark",
           "Dev",
@@ -75,56 +81,93 @@
             "40.63"
           ],
           [
-            "Terminal-Bench 2.1, two-harness mean",
+            "Terminal-Bench 2.1 mean",
             "41.02",
             "32.02"
           ]
         ],
-        "note": "Single evaluations per model and benchmark, with retests only for obvious errors. SWE rows use Claude Code 2.1.195; Terminal-Bench averages Terminus-2 and Claude Code."
+        "note": "The three SWE-bench sets used Claude Code 2.1.195. The last row gives equal weight to Terminus-2 and Claude Code. The team ran each model once per evaluation set and repeated tests only for obvious errors."
       }
     }
   ],
   "references": [
     {
-      "label": "Original source",
-      "url": "https://huggingface.co/Kwaipilot/KAT-Coder-V2.5-Dev"
+      "label": "Official model card at the revision reviewed",
+      "url": "https://huggingface.co/Kwaipilot/KAT-Coder-V2.5-Dev/blob/7be56fe773e72b6f5ca93c1ae45d828ddb893922/README.md"
     },
     {
       "label": "Related V2.5 technical report",
-      "url": "https://arxiv.org/abs/2607.05471"
+      "url": "https://arxiv.org/abs/2607.05471v1"
     }
   ],
   "evidence": [
     {
-      "claim": "Text-only release, base model, parameter counts and license",
-      "location": "Model-card front matter and release introduction",
-      "source": "https://huggingface.co/Kwaipilot/KAT-Coder-V2.5-Dev"
+      "claim": "Dev was an Apache-2.0, text-only, open-weight mixture of experts with 35B total and 3B activated parameters. The release contained Transformers language-model weights and configuration, excluding vision and multimodal components. Its base was Qwen3.6-35B-A3B.",
+      "location": "Official model card, YAML front matter, KAT-Coder-V2.5-Dev opening release notice and introductory paragraph, and Post-training, first paragraph.",
+      "source": "https://huggingface.co/Kwaipilot/KAT-Coder-V2.5-Dev/raw/7be56fe773e72b6f5ca93c1ae45d828ddb893922/README.md"
     },
     {
-      "claim": "127K SFT examples; collapse by epoch two; over 70 parallel calls; ten stable epochs",
-      "location": "Post-training section",
-      "source": "https://huggingface.co/Kwaipilot/KAT-Coder-V2.5-Dev"
+      "claim": "Supervised fine-tuning on 127K examples preceded reinforcement learning. In early binary 0–1 reward experiments, the team reported collapse as early as epoch two, occasionally more than 70 parallel calls per turn, rapid context growth, invalid trajectories and execution errors. The causal interpretation is the team’s.",
+      "location": "Official model card, Post-training, opening paragraph and paragraph beginning However, Qwen3.6 exhibits trajectory patterns.",
+      "source": "https://huggingface.co/Kwaipilot/KAT-Coder-V2.5-Dev/raw/7be56fe773e72b6f5ca93c1ae45d828ddb893922/README.md"
     },
     {
-      "claim": "Abnormal tool labels and repetition measurements",
-      "location": "KAT-Coder-V2.5-Dev Highlights",
-      "source": "https://huggingface.co/Kwaipilot/KAT-Coder-V2.5-Dev"
+      "claim": "The inherited hierarchical reward credited progress on unsuccessful attempts. Added penalties included excessive parallelism within a turn, failed calls, empty call blocks and extensive repetition. The team reported 10 stable RL epochs. No separate hierarchical-only control result was given.",
+      "location": "Official model card, Post-training, component 4, initial binary reward experiment, penalty list and concluding paragraph before the reward curve.",
+      "source": "https://huggingface.co/Kwaipilot/KAT-Coder-V2.5-Dev/raw/7be56fe773e72b6f5ca93c1ae45d828ddb893922/README.md"
     },
     {
-      "claim": "Benchmark scores, single-run protocol and exact harness settings",
-      "location": "Benchmark performance table and evaluation notes",
-      "source": "https://huggingface.co/Kwaipilot/KAT-Coder-V2.5-Dev"
+      "claim": "Abnormal tool labels fell from 9.34% to 0.28%. The displayed rates differ by 9.06 percentage points, consistent with the card’s whole-point summary of 9 pp. Single-turn continuous repetition fell from 0.34% to 0%, a 0.34-point drop.",
+      "location": "Official model card, KAT-Coder-V2.5-Dev Highlights, Optimization of abnormal behaviors.",
+      "source": "https://huggingface.co/Kwaipilot/KAT-Coder-V2.5-Dev/raw/7be56fe773e72b6f5ca93c1ae45d828ddb893922/README.md"
     },
     {
-      "claim": "Approximately ten-point base-model discrepancy and tool mismatch caveats",
-      "location": "Evaluation notes: Anomaly description",
-      "source": "https://huggingface.co/Kwaipilot/KAT-Coder-V2.5-Dev"
+      "claim": "The shared V2.5 diagram places harnesses above the gateway, rollout and train engines on the left, a sandbox and container in the environment module on the right, and the experience buffer below. The samples arrow points to training and weight synchronization points toward rollout.",
+      "location": "KAT-Coder-V2.5 Technical Report, §4.1 (Harness Scaling), pp. 9–10, and Figure 4, p. 10.",
+      "source": "https://arxiv.org/pdf/2607.05471v1"
     },
     {
-      "claim": "Inherited architecture illustration",
-      "location": "V2.5 technical report, Figure 4; card Post-training components",
-      "source": "https://huggingface.co/Kwaipilot/KAT-Coder-V2.5-Dev"
+      "claim": "Dev retained token identity between rollout and training, truncated importance weights for asynchronous policy lag, checks on sandbox and verifier reliability, and hierarchical rewards from harness feedback.",
+      "location": "Official model card, Post-training, numbered components 1–4, Token-in-Token-out consistency, Truncated Importance Sampling, Reliable sandboxes and verifiers, and Hierarchical rewards based on harness execution feedback.",
+      "source": "https://huggingface.co/Kwaipilot/KAT-Coder-V2.5-Dev/raw/7be56fe773e72b6f5ca93c1ae45d828ddb893922/README.md"
+    },
+    {
+      "claim": "SWE-bench Dev versus Qwen3.6-35B-A3B scores were 69.40 versus 64.40 on Verified, 63.00 versus 57.00 on Multilingual and 45.96 versus 40.63 on Pro. Subtraction gives gains of 5.00, 6.00 and 5.33 points respectively.",
+      "location": "Official model card, Benchmark performance, Coding Agent table, first three rows, KAT-Coder-V2.5-Dev and Qwen3.6-35BA3B columns.",
+      "source": "https://huggingface.co/Kwaipilot/KAT-Coder-V2.5-Dev/raw/7be56fe773e72b6f5ca93c1ae45d828ddb893922/README.md"
+    },
+    {
+      "claim": "All three SWE-bench sets used Claude Code 2.1.195, pass@1, temperature 1.0, top-p 0.95 and 256K context. The team ran public checkpoints in-house via vLLM or SGLang once per model and set, with retests for obvious errors.",
+      "location": "Official model card, Benchmark performance, notes 1. Evaluation method and 2. Evaluation configuration, SWE-bench line.",
+      "source": "https://huggingface.co/Kwaipilot/KAT-Coder-V2.5-Dev/raw/7be56fe773e72b6f5ca93c1ae45d828ddb893922/README.md"
+    },
+    {
+      "claim": "Terminal-Bench 2.1 scored Dev and Qwen respectively at 32.60 and 34.83 with Terminus-2, and 49.44 and 29.20 with Claude Code. Dev’s margins were −2.23 and +20.24 points. Published means were 41.02 and 32.02, a 9.00-point difference. The displayed Qwen pair averages to 32.015 before rounding.",
+      "location": "Official model card, Benchmark performance, Terminal-Bench 2.1 row, Dev and Qwen3.6-35BA3B columns, and immediately following note specifying harness order and averaging.",
+      "source": "https://huggingface.co/Kwaipilot/KAT-Coder-V2.5-Dev/raw/7be56fe773e72b6f5ca93c1ae45d828ddb893922/README.md"
+    },
+    {
+      "claim": "Terminal-Bench 2.1 used Terminus-2 and Claude Code with pass@1, temperature 0.7, top-p 1.0 and 256K context.",
+      "location": "Official model card, Benchmark performance, note 2. Evaluation configuration, Terminal-Bench 2.1 line.",
+      "source": "https://huggingface.co/Kwaipilot/KAT-Coder-V2.5-Dev/raw/7be56fe773e72b6f5ca93c1ae45d828ddb893922/README.md"
+    },
+    {
+      "claim": "The authors reported an approximately 10-percentage-point discrepancy from official Qwen3.6-35BA3B results on the three SWE-bench sets and suggested harness versions and Qwen test-set optimizations. Unsupported MultiEdit calls were reported for Qwen3.5-35BA3B and Gemma4-26B-A4B-it. The note does not explain the Dev versus base Terminal-Bench reversal.",
+      "location": "Official model card, Benchmark performance, note 3. Anomaly description, all three model entries.",
+      "source": "https://huggingface.co/Kwaipilot/KAT-Coder-V2.5-Dev/raw/7be56fe773e72b6f5ca93c1ae45d828ddb893922/README.md"
+    },
+    {
+      "claim": "The repository was created on 23 July 2026. The reviewed model card is pinned to 7be56fe773e72b6f5ca93c1ae45d828ddb893922.",
+      "location": "Official repository metadata, createdAt and sha.",
+      "source": "https://huggingface.co/api/models/Kwaipilot/KAT-Coder-V2.5-Dev"
     }
   ],
-  "status": "complete"
+  "status": "complete",
+  "schematic": {
+    "src": "images/explainers/kat-v25-dev-editorial-plate.webp",
+    "alt": "A clean line ascends stepped terrain, contrasted with a dense pencil tangle that remains in one place.",
+    "caption": "AI-generated editorial illustration. The terrain illustrates two types of behavior without plotting measurements: partial progress can earn credit before the task is complete, while unnecessary calls can waste the tool budget without moving the task forward.",
+    "sourceLabel": "Original research source",
+    "sourceUrl": "https://huggingface.co/Kwaipilot/KAT-Coder-V2.5-Dev"
+  }
 }

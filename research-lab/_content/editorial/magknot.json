@@ -1,8 +1,8 @@
 {
   "key": "magknot",
   "title": "A magnetic knot cascade driven by successive flux-tube reconnections",
-  "standfirst": "Simulations follow a pair of unknotted helical flux tubes through successive reconnections, revealing a temporary increase in topological complexity.",
-  "thesis": "Reconnection can build knots as well as undo them when magnetic forces generate the motion that brings field lines together again.",
+  "standfirst": "Two magnetic tubes recede from their collision while lines near the point of contact form increasingly intricate knots. The motion of the departing bends explains only part of the encounter.",
+  "thesis": "Hao and Yang trace a finite sequence of knot-forming reconnections to local rotation and stretching driven by the distorted magnetic field as the larger tubes separate.",
   "source": {
     "label": "Magnetic knot cascade via the stepwise reconnection of helical flux tubes",
     "url": "https://doi.org/10.1017/jfm.2020.1145",
@@ -11,42 +11,44 @@
   "sections": [
     {
       "id": "direction",
-      "title": "Reconnection creates knots in initially unknotted tubes",
+      "title": "The collision site stays busy",
       "paragraphs": [
-        "If a tangled structure loses energy, it is tempting to expect its geometry to become simpler at every moment. Magnetic reconnection complicates that picture. Reconnection changes which parts of a magnetic field are connected, allowing structures to reorganize in ways that smooth deformation alone cannot accomplish. It can untie an existing knot, but it can also create one.",
-        "Hao and Yang demonstrate the second possibility in a controlled magnetohydrodynamic simulation. Two initially unknotted, mutually perpendicular helical flux tubes approach one another. Their field lines twist with opposite handedness. Successive reconnections first form simple knots and then more complex ones before dissipation eventually stops the process."
+        "Once two magnetic tubes have exchanged connections and bent away from each other, it seems reasonable to count the collision as over. Yet in Hao and Yang’s simulation the region between the retreating bends becomes an increasingly good place to find a knotted field line. How can the field keep bringing segments together while the structures carrying them move apart?",
+        "There is another puzzle buried in the pictures. A tightly wound line can acquire many apparent crossings simply as a bend turns toward the viewer. If those crossings can be drawn away, an increasingly complicated picture would tell us little about what reconnection accomplished.",
+        "Resolving the first question requires following the fluid near the bends. Resolving the second requires deciding what would count as the same knot in a much simpler drawing."
       ]
     },
     {
       "id": "initial",
-      "title": "Orthogonal tubes with opposite helical twist",
+      "title": "How right angles permit opposite directions",
       "paragraphs": [
-        "The initial velocity field pushes the tubes toward contact near the center of a periodic domain. The main case uses opposite twist parameters of plus and minus 10, a 512-cubed grid, and equal viscosity and magnetic diffusivity of 0.005. Equal initial kinetic and magnetic energies set up substantial two-way coupling between field and flow.",
-        "This is a deliberately structured encounter. The symmetry, prescribed initial flow, and absence of initial perturbation modes help make the sequence interpretable. They also distinguish the study from generic turbulent reconnection, where many structures interact and tracing a single causal chain is harder.",
-        "To track the tubes, the authors develop a magnetic-surface field: a scalar whose level surfaces approximately follow magnetic field lines. This provides a geometric envelope on which selected field lines can be examined. A contour of magnetic-field strength alone can change shape or disappear as the field weakens, without clearly revealing how the underlying connections have changed."
+        "Imagine tracing a spiral painted around a cylinder. Its local direction changes as it passes around the circumference. Place another wound cylinder across it at right angles and parts of the two spirals can point directly against each other near contact. The axes alone give a poor indication of the local alignment.",
+        "In the simulation an imposed flow brings together perpendicular magnetic tubes of opposite handedness. The baseline starts with equal kinetic and magnetic energies, with viscosity and resistivity both $0.005$. Winding supplies locally antiparallel segments where the approaching fields can reconnect.",
+        "To locate such encounters, the researchers construct a scalar field whose level surfaces lie approximately tangent to the magnetic field. Those surfaces help identify contact between bundles. Tracing individual lines from nearby starting points then reveals connections a view of the bundles would obscure."
       ]
     },
     {
       "id": "sequence",
-      "title": "Lorentz-force feedback drives successive reconnections",
+      "title": "A winding left behind by a retreating bend",
       "paragraphs": [
-        "Around dimensionless time 1, an initial X-type reconnection creates antiparallel U-shaped field lines that move away from the central magnetic structure, or plasmoid. The authors diagnose this stage using magnetic flux through diagonal symmetry planes as well as surface visualizations. The change in connectivity creates the geometry needed for subsequent knotting.",
-        "Around time 1.75, a second reconnection joins a U-shaped helical line wrapping around the central region with a helical line in a straighter tube. This forms an overhand knot. The event coincides with an increase in kinetic energy and changes in helicity within the inner tubes, indicating active conversion of magnetic energy into fluid motion.",
-        "The newly distorted magnetic field then exerts a Lorentz force that drives local rotating and stretching motion. That motion brings parts of the field together again. A third reconnection around time 2 produces double overhand knots, followed by further reconnections and triple overhand knots around time 2.25. The magnetic field helps create the flow that enables its next topological transformation."
+        "At $t=1$ the first reconnection produces two U-shaped structures that move apart around a central magnetic structure called a plasmoid. A winding around a departing bend still reaches into the central region. Its distance from a neighbouring segment needn't grow at the rate at which the bends separate.",
+        "Around $t=1.75$ a segment of that winding reconnects with a straighter bundle. The resulting line threads a loop and forms an overhand knot. The energy record around the encounter shows the magnetic field giving energy to the moving fluid.",
+        "That exchange matters because the initial imposed flow already gives the system a way to move lines together. Hao and Yang argue that the distorted field itself now helps sustain contact. Its Lorentz force drives local rotation and stretching that return portions of the winding to the reconnection region. The baseline produces a double overhand knot around $t=2$ and a triple overhand knot near $t=2.25$."
       ]
     },
     {
       "id": "counting",
-      "title": "Classifying knots with 3, 5, and 7 crossings",
+      "title": "Which crossings belong to the knot?",
       "paragraphs": [
-        "A curve can look tangled in a projection even when it is topologically simple. The authors therefore reduce field-line diagrams using Reidemeister moves, transformations that change a drawing without cutting the curve. The minimum crossing number counts crossings that cannot be removed this way.",
-        "Figure 15 identifies representative overhand, double-overhand, and triple-overhand configurations with the trefoil, cinquefoil, and septafoil knots. Their reduced crossing numbers are 3, 5, and 7. The third value is explicitly supported by the figure and its surrounding analysis; the conclusion section repeats 5 for the last example, an apparent inconsistency in the manuscript.",
-        "The field lines in the computational box are not necessarily closed loops. For knot classification, the authors connect their ends outside the domain using an additional unknotted, unlinked segment. The resulting knot labels therefore rely on this stated closure convention. They are more precise than visual impressions, but they are not independent of how open field lines are made into closed curves."
+        "Look at the upper middle drawing in Figure 15. A narrow loop passes through a crowded collection of red arcs. The five short grey dashes single out crossings that survive simplification. The lower drawing makes it much easier to see what those crossings amount to.",
+        "A complication comes before any counting. The extracted line has ends, whereas the knot classification requires a closed curve. The researchers join the ends outside the computational domain with an unknotted, unlinked segment. The classification depends on that closure convention.",
+        "They use pyknotid to calculate the Alexander polynomial and identify simple torus knots. In the representative drawings, Reidemeister moves remove dispensable crossings while preserving the knot type. The minimum number of crossings is a property of the resulting knot. The initial winding parameter $q$ describes a different property of the tube.",
+        "Reading across the reduced diagrams gives a trefoil, cinquefoil and septafoil with minimum counts of three, five and seven. The paper’s conclusion gives five at the last time. Seven agrees with the explicit Figure 15 discussion, panel f and the final peak in Figure 17."
       ],
       "figure": {
         "src": "images/source/magknot-editorial-knots.webp",
         "alt": "Three field-line knot diagrams above reduced trefoil, cinquefoil, and septafoil diagrams.",
-        "caption": "Figure 15 pairs extracted field-line configurations with simplified knot diagrams. The lower row makes the topological progression clearer than the increasingly coiled upper row: trefoil, cinquefoil, and septafoil.",
+        "caption": "Read down each column. The grey dashes in panels (a) through (c) mark crossings retained in the reduced knots below. From left to right, the trefoil, cinquefoil and septafoil require at least three, five and seven crossings.",
         "sourceLabel": "Original paper, Figure 15, p. A48-17",
         "sourceUrl": "https://doi.org/10.1017/jfm.2020.1145"
       },
@@ -54,19 +56,19 @@
     },
     {
       "id": "statistics",
-      "title": "Knot distributions across 3,700 sampled field lines",
+      "title": "Are the intricate lines exceptional?",
       "paragraphs": [
-        "To move beyond a few illustrative curves, the authors integrate 3,700 field lines from a specified region near the plasmoid at each of three times. They close the curves and classify them using a knot-analysis toolkit based on Alexander polynomials. The distribution shifts from trefoil-dominated to cinquefoil-dominated and then septafoil-dominated, while also broadening.",
-        "The reported fraction of knotted sampled lines rises from less than 4 percent at time 1.75 to about 20 percent at time 2.25. These are statistics for the selected sampling region and procedure, not the fraction of every field line in the full simulation. At the last time, 12.5 percent of extracted lines are sufficiently convoluted that their types may not be reliably identified; those cases are omitted from the displayed distributions.",
-        "That limitation is central to interpreting the cascade. The evidence is strong for increasing complexity among identifiable sampled lines, but the method does not fully catalogue the most complicated part of the field. Nor does it follow one uniquely identified field line throughout every reconnection: line identity itself is problematic in a resistive flow."
+        "At each illustrated time the researchers traced 3,700 lines in both directions from evenly spaced points in a central symmetry-plane region inside the plasmoid. This sampling asks how common knots became near the encounter. It gives no estimate for an arbitrary line elsewhere in the domain.",
+        "The reported knotted fraction climbed from below 4% at $t=1.75$ to 20% at $t=2.25$. Among the classifications displayed in Figure 17, the most frequent progressed from trefoil through cinquefoil to septafoil. Each time uses a fresh sample. The sequence establishes a changing population without following any one strand through all three knots.",
+        "Figure 17 omits unknotted lines and cases too complex for reliable identification. The latter reached 12.5% of extracted lines at the last time. Numerical resolution, trace length and the polynomial’s poorer discrimination among complex knots make the most intricate part of the population particularly uncertain."
       ]
     },
     {
       "id": "ending",
-      "title": "Dissipation ends the transient knot cascade",
+      "title": "A race between winding and separation",
       "paragraphs": [
-        "The increase in complexity lasts for a finite interval. As the U-shaped tubes separate and the central structure stretches, subsequent reconnections sever highly coiled lines. Viscous and resistive dissipation weaken the structures, and the central knots gradually disappear at later times. The paper therefore describes a transient knotting cascade, not indefinite growth of topological complexity.",
-        "The broader insight is that decreasing total energy does not require monotonic simplification of every geometric diagnostic. Nonlinear coupling can temporarily convert available magnetic energy into motions that generate more intricate connections. Establishing how often this happens in less symmetric, higher-Reynolds-number flows remains a separate problem, requiring better ways to identify reconnections and classify complex field-line geometry."
+        "At $t=1.75$ the $q=5$ example still shows unknotted U shapes. At $q=10$ an illustrated line forms a trefoil. At $q=15$ a double overhand knot has already appeared. Tighter winding changes how far the sequence has progressed by that instant. Whether it raises the ultimate complexity requires following the runs farther.",
+        "The initial magnetic profile also matters. Knots appeared earlier with $f_2$, while the tested $f_1$ case showed none. Even a productive sequence eventually runs out of opportunity. Dissipation weakens the field driving the local motion, and the retreating bends finally take their windings beyond reach of another encounter."
       ]
     }
   ],
@@ -78,30 +80,82 @@
   ],
   "evidence": [
     {
-      "claim": "Initial orthogonal counter-helical tubes, q ±10, numerical parameters",
-      "location": "Section 2.1, pp. A48-3–A48-5",
+      "claim": "At $t=1.75$, $q=5$ gives unknotted U shapes, $q=10$ a trefoil example and $q=15$ a double overhand knot.",
+      "location": "Appendix, Figures 20–21, pp. A48-22–A48-23.",
       "source": "https://doi.org/10.1017/jfm.2020.1145"
     },
     {
-      "claim": "Primary, secondary, and later reconnection sequence",
-      "location": "Sections 3.1–3.4, Figures 4–14",
+      "claim": "The initially orthogonal tubes have opposite helical winding and are brought together by an imposed flow. The baseline starts with equal kinetic and magnetic energies, with viscosity and resistivity both $0.005$.",
+      "location": "Abstract, p. A48-1, and §2, pp. A48-3–A48-5, especially the discussion following Eq. 2.10.",
       "source": "https://doi.org/10.1017/jfm.2020.1145"
     },
     {
-      "claim": "3, 5, 7 reduced crossing sequence; conclusion contains an apparent final-value typo",
-      "location": "Figure 15 and adjacent text, pp. A48-16–A48-17; conclusion p. A48-20",
+      "claim": "Magnetic-surface field contours approximate surfaces tangent to field lines and guide the selection of tracing locations near tube contact.",
+      "location": "§2, pp. A48-5–A48-6.",
       "source": "https://doi.org/10.1017/jfm.2020.1145"
     },
     {
-      "claim": "3700 sampled lines; knot fraction and 12.5 percent omitted complex lines",
-      "location": "Section 3.5, pp. A48-18–A48-19, Figure 17",
+      "claim": "Twist permits locally antiparallel fields despite perpendicular tube axes. Reconnection at $t=1$ produces two separating U shapes around the central plasmoid.",
+      "location": "§3, Eq. 3.1 and Figures 4–6, pp. A48-9–A48-11.",
       "source": "https://doi.org/10.1017/jfm.2020.1145"
     },
     {
-      "claim": "Finite-duration cascade ends with dissipation",
-      "location": "Sections 3.4 and 4",
+      "claim": "A second reconnection involving a winding around a bend and a straighter bundle produces an overhand knot at about $t=1.75$. Energy transfers from field to fluid around this event.",
+      "location": "§3, Figures 7–9, pp. A48-11–A48-12, and Figure 10, p. A48-13, with the abstract, p. A48-1.",
+      "source": "https://doi.org/10.1017/jfm.2020.1145"
+    },
+    {
+      "claim": "The authors attribute repeated contact to Lorentz-force-driven rotation and stretching. The baseline produces a double overhand knot around $t=2$ and a triple overhand knot near $t=2.25$.",
+      "location": "§3, Figure 14, p. A48-16, and §4, p. A48-20.",
+      "source": "https://doi.org/10.1017/jfm.2020.1145"
+    },
+    {
+      "claim": "Figure 15 pairs representative lines at $t=1.75$, $2.0$ and $2.25$ with reduced trefoil, cinquefoil and septafoil diagrams. Short grey dashes mark essential crossings in the upper row, including five in panel (b). Reidemeister moves preserve knot type.",
+      "location": "§3, pp. A48-16–A48-17, Figure 15(a–f) and adjacent discussion.",
+      "source": "https://doi.org/10.1017/jfm.2020.1145"
+    },
+    {
+      "claim": "The supported minimum crossing counts are 3, 5 and 7. The conclusion gives 5 for the last time, in conflict with the explicit 7 in the Figure 15 discussion and the septafoil peak in Figure 17.",
+      "location": "Figure 15 and following text, p. A48-17, Figure 17, p. A48-19, and §4, p. A48-20.",
+      "source": "https://doi.org/10.1017/jfm.2020.1145"
+    },
+    {
+      "claim": "At each of the three times, 3,700 lines were traced in both directions from an evenly sampled central symmetry-plane region inside the plasmoid. These are successive samples without continuous identification of a single strand.",
+      "location": "§3.5, Eq. 3.4 and sampling description, p. A48-18, and Figure 17, p. A48-19.",
+      "source": "https://doi.org/10.1017/jfm.2020.1145"
+    },
+    {
+      "claim": "The external closure uses an unknotted, unlinked segment. The researchers use pyknotid and the Alexander polynomial to identify simple torus knots, with poorer discrimination for complex knots.",
+      "location": "§3.5, pp. A48-18–A48-19, classification discussion accompanying Eq. 3.4 and Figure 17.",
+      "source": "https://doi.org/10.1017/jfm.2020.1145"
+    },
+    {
+      "claim": "The reported knotted fraction of the central sample rises from below 4% at $t=1.75$ to 20% at $t=2.25$. The displayed peaks progress from trefoil through cinquefoil to septafoil.",
+      "location": "§3.5, pp. A48-18–A48-19, Figure 17 and accompanying text.",
+      "source": "https://doi.org/10.1017/jfm.2020.1145"
+    },
+    {
+      "claim": "Figure 17 excludes unknotted lines and complex cases that could not be identified reliably. The latter represent 12.5% of extracted lines at $t=2.25$. Resolution and integration length limit classification.",
+      "location": "§3.5, Figure 17 and accompanying discussion, pp. A48-18–A48-19.",
+      "source": "https://doi.org/10.1017/jfm.2020.1145"
+    },
+    {
+      "claim": "Separation and dissipation terminate the knotting sequence.",
+      "location": "§3, p. A48-17, and §4, p. A48-20.",
+      "source": "https://doi.org/10.1017/jfm.2020.1145"
+    },
+    {
+      "claim": "The alternative initial magnetic profile $f_2$ produces earlier knots, while the tested $f_1$ case shows no knotting.",
+      "location": "Appendix, Figure 23, p. A48-24.",
       "source": "https://doi.org/10.1017/jfm.2020.1145"
     }
   ],
-  "status": "complete"
+  "status": "complete",
+  "schematic": {
+    "src": "images/explainers/magknot-field-plate.svg",
+    "alt": "Blue and rust strands approach a local reconnection site, beside a curved field-line path representing a later encounter.",
+    "caption": "Schematic. Even as the larger flux tubes separate, distorted field lines can be brought together locally again. The schematic highlights repeated encounters; it does not reconstruct the exact field-line topology or reproduce a simulation.",
+    "sourceLabel": "Original research source",
+    "sourceUrl": "https://doi.org/10.1017/jfm.2020.1145"
+  }
 }

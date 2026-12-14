@@ -1,34 +1,36 @@
 {
   "key": "shiftlut",
   "title": "ShiftLUT: wider restoration context with compact lookup tables",
-  "standfirst": "ShiftLUT learns where to gather image features, then turns that spatial knowledge into cheap, fixed shifts for deployment.",
-  "thesis": "Moving features can expand restoration context without making each table higher-dimensional.",
+  "standfirst": "ShiftLUT learns where to look for neighboring detail, then throws away the network that chose the locations. On a phone, that decision helps keep a wider view affordable.",
+  "thesis": "Nearly constant channel displacements let ShiftLUT retain most of the reconstruction accuracy of image-dependent sampling while deploying fixed shifts and compact one-dimensional tables.",
   "source": {
     "label": "ShiftLUT: Spatial Shift Enhanced Look-Up Tables for Efficient Image Restoration",
-    "url": "https://arxiv.org/abs/2603.00906",
+    "url": "https://arxiv.org/abs/2603.00906v2",
     "kind": "paper"
   },
   "sections": [
     {
       "id": "section-1",
-      "title": "The storage cost of spatial context",
+      "title": "How far can a small table see?",
       "paragraphs": [
-        "A restoration model needs neighboring pixels to decide whether a dark line is an edge, texture, or noise. On a phone CPU, reading that wider neighborhood can be expensive. Lookup-table models offer a practical shortcut: train a small neural network, evaluate its possible inputs in advance, and store the answers. At deployment, retrieve those answers instead of repeating the network’s arithmetic.",
-        "The difficulty is that a table indexed jointly by several pixels grows exponentially with the number of inputs. Adding context can therefore destroy the storage advantage that made the table useful. ShiftLUT approaches this problem through the layout of intermediate features. It learns spatial displacements during training, then removes the machinery that learned them. The deployed model keeps the resulting shifts, small one-dimensional tables, and a deliberately uneven allocation of computation."
+        "Imagine enlarging a drawing on a phone. A black line runs into a blurry patch and emerges some distance away. Its direction on the far side could settle where to draw the missing segment. Yet a lookup table that considered even a 3 × 3 patch of eight-bit pixels jointly would need room for $256^9$ possible answers.",
+        "The appeal of a lookup table is that the expensive calculation can happen before the phone receives an image. A pixel value becomes an address and the answer is already there. One-dimensional tables preserve that advantage by looking up inputs separately and averaging contributions. They leave a spatial problem for the network that combines those contributions.",
+        "A pointwise operation can mix many feature channels efficiently, provided the values it needs all occupy the same position. ShiftLUT arranges for that to happen. The surprising part of the engineering is how little the arrangement seems to depend on the drawing."
       ]
     },
     {
       "id": "section-2",
-      "title": "Learning static spatial shifts",
+      "title": "How a shift brings distant pixels together",
       "paragraphs": [
-        "A feature map contains several channels, each describing different aspects of an image. ShiftLUT moves each channel by its own horizontal and vertical offset before mixing the channels. A pointwise operation that previously saw only one position can now combine information collected from several positions. Subsequent depthwise operations add local processing without requiring one enormous joint lookup table.",
-        "For a small illustrative example, imagine three channels sampled from one pixel left, the current pixel, and one pixel above. Mixing those channels at a common output location combines three spatial observations even though the mixing operation itself has no spatial extent. Repeating this pattern across blocks extends the effective context.",
-        "The lower-left panel of Figure 2 explains an important deployment detail. Initially an offset network predicts continuous displacements, implemented with interpolation so they can be trained. Later, the model replaces them with rounded average offsets and discards the predictor. These are learned static shifts at inference, not image-dependent deformation. Section 3.2 reports low variation in the learned offsets, supporting that simplification."
+        "Read the rounded pairs in Figure 2b as instructions for moving whole sheets of features. One sheet moves vertically by one position. The others move horizontally in opposite directions. Pick a cell in the resulting stack and look down through it. Values that started at different locations now share an address where the pointwise operation can combine them.",
+        "The researchers initially let a network inspect each image and decide how far each channel should travel along each axis. The first vertical shift in the drawing is 1.2 positions. Bilinear interpolation gives the model a value between grid points, allowing small changes in the proposed displacement to affect the result during training.",
+        "If the predictor had learned to chase the direction of each individual line, removing it would be costly. Instead, most reported offset variances across inputs had fallen below $10^{-3}$ by the end of this stage. Channels differed in where they went, yet each tended to go much the same way on successive images.",
+        "The authors take the mean displacement for each channel and round it to whole positions. The predictor and its interpolation disappear. A fixed set of movements can now bring the neighbors together each time the phone processes an image."
       ],
       "figure": {
         "src": "images/source/shiftlut-1.webp",
         "alt": "ShiftLUT architecture and spatial shifts",
-        "caption": "Figure 2. The offset predictor exists during the first training stage; deployed shifts are rounded constants. The right-hand panels show table compression and cached interpolation, which are separate contributors to efficiency.",
+        "caption": "Figure 2. Follow the rounded offsets in panel b into the LSS step of panel a. The next pointwise block can combine values from different locations after the predictor disappears. Panel c shows a separate shortcut in which the missing value at index 3 is computed before pixels query the table.",
         "sourceLabel": "Original paper, Figure 2",
         "sourceUrl": "https://arxiv.org/abs/2603.00906"
       },
@@ -36,63 +38,137 @@
     },
     {
       "id": "section-3",
-      "title": "Allocating computation across pixel bits",
+      "title": "Which bits need a deep network?",
       "paragraphs": [
-        "ShiftLUT also revisits how an eight-bit pixel is divided for efficient lookup. It separates six most significant bits from two least significant bits. The former carry the coarse intensity structure; the latter encode the remaining small intensity changes. For example, the value 173 can be decomposed into 172 plus 1. This is an illustration of the bit split, not a claim that the remainder is always unimportant.",
-        "Earlier symmetric designs process both branches with similar depth. The authors find that activations in the least-significant-bit branch become increasingly sparse deeper in the network. Their architecture therefore extracts shallow features from both parts, fuses them, and concentrates the deep processing on the combined representation. It does not discard the two-bit remainder.",
-        "The complete architecture combines wider spatial sampling with less redundant branch computation. Both changes contribute to making the additional context affordable."
+        "In Figure 2a, each shift precedes pointwise mixing and a 3 × 3 convolution that works separately on each channel. ShiftLUT-L repeats the sequence seven times. A value gathered from farther down a line can influence a feature that travels again in a later block.",
+        "Sending everything through this sequence twice would be expensive. The reason to consider doing so lies in the input marked 11111111. Splitting off the lower two bits gives 00000011, or 3, and leaves 11111100, or 252. Together they recover 255. Separate processing lets the network treat small intensity variations differently from the larger contribution.",
+        "The authors tried equally deep branches for both parts. In the lower-bit branch the share of activations equal to zero approached 100% at depth. They kept a separate initial convolution for each part, added the features and gave the combined result a single deep path.",
+        "That choice took measured runtime from 164 to 84 milliseconds. Average brightness-channel PSNR over five sets stayed at 28.19 dB, while structural similarity edged down from 0.8016 to 0.8014. The silent layers had been costing nearly as much time as the remaining network."
       ]
     },
     {
       "id": "section-4",
-      "title": "Compressing tables and caching interpolation",
+      "title": "A missing answer that keeps coming up",
       "paragraphs": [
-        "Error-bounded Adaptive Sampling addresses the remaining storage cost. Instead of imposing the same sampling interval on every table, it searches for a sufficiently coarse interval whose reconstruction error remains below a chosen tolerance. Smooth table mappings can tolerate fewer stored samples; more variable mappings retain denser samples.",
-        "Compression usually creates another problem: a missing table entry has to be interpolated every time a pixel requests it. ShiftLUT instead expands the current layer’s compact table into a reusable buffer before querying pixels. In Figure 2’s example, stored values 7 and 3 at indices 2 and 4 yield the interpolated value 5 at index 3. That calculation is cached, rather than repeated throughout the image.",
-        "The distinction between storage and working memory is important. A small serialized model does not mean computation needs no buffer. The method reuses the buffer across sequential layers. Its practical benefit comes from moving interpolation outside the per-pixel loop while retaining compressed persistent tables."
+        "There is another way interpolation can eat into the advantage of a lookup. Compress a table by keeping only some entries and a pixel may request an answer that was left out. In Figure 2c, indices 2 and 4 hold 7 and 3. The answer at index 3 lies halfway between them.",
+        "Every pixel requesting 3 will get 5. ShiftLUT reconstructs the missing entries before any pixel queries that table and reuses the buffer for each successive layer. A six-bit index needs space for 64 answers. The work of filling a gap stays the same however often the image calls for that value.",
+        "For each table the authors choose the widest power-of-two spacing that meets a tolerance on weighted average interpolation error. A smooth table can surrender more entries. The tolerance describes reconstruction of table values and leaves individual pixel errors free to vary.",
+        "At tolerance 0.4, storage dropped from 217 to 104 KB and runtime rose from 81 to 84 milliseconds. Uniformly retaining every second entry used a similar 112 KB and took 213 milliseconds. Storage alone would have given a phone developer little warning of that difference."
       ]
     },
     {
       "id": "section-5",
-      "title": "Quality, storage, and latency on a phone CPU",
+      "title": "What the wider view delivered",
       "paragraphs": [
-        "Table 1 evaluates four-times super-resolution on Set5, Set14, BSDS100, Urban100, and Manga109. ShiftLUT-L averages 28.19 dB PSNR, compared with 28.01 dB for TinyLUT-F. Its reported table storage is 104 KB versus 171 KB, and runtime is 84 ms versus 146 ms. The paper measures runtime on a Xiaomi 11 with a Snapdragon 888 CPU, using 320 × 180 low-resolution inputs for all methods. These are deployment-specific comparisons, not universal latency guarantees.",
-        "The listed receptive fields are 65 × 65 and 33 × 33. Their area ratio is about 3.88, which explains the roughly 3.8-times enlargement language. It does not mean either side length is 3.8 times larger. Likewise, the table’s five-dataset average improves by 0.18 dB; the abstract’s broader improvement statement should not replace this directly inspectable comparison.",
-        "A smaller option illustrates the range of trade-offs: ShiftLUT-S uses 24 KB and takes 22 ms, with average PSNR 27.39 dB. That is useful when storage and latency dominate, but it should not be confused with the accuracy of the large variant."
+        "The Android test used 320 × 180 inputs on a Xiaomi 11 with a Snapdragon 888 CPU. TinyLUT-F took 146 milliseconds and occupied 171 KB. ShiftLUT-L’s listed receptive field spanned 65 × 65 positions against TinyLUT-F’s 33 × 33, though the extent of that field says little about the influence of any particular neighbor.",
+        "After training on DIV2K, the authors tested fourfold enlargement of bicubically reduced images. Higher luminance PSNR means smaller squared reconstruction errors. Across Set5, Set14, BSDS100, Urban100 and Manga109, Table 1 gives ShiftLUT-L 28.19 dB against 28.01 for TinyLUT-F.",
+        "The displayed averages differ by 0.18 dB. They do not reproduce the abstract’s claim of more than 0.21 dB. The advantage ranged from 0.08 dB on BSDS100 to 0.33 on Manga109."
       ]
     },
     {
       "id": "section-6",
-      "title": "Transfer to other lookup-table models",
+      "title": "The value of learning a fixed pattern",
       "paragraphs": [
-        "The supplementary experiments help identify when shifting is useful. Adding the module to TinyLUT improves Urban100 from 24.92 to 25.05 dB at unchanged listed storage. Adding it to SPLUT gives smaller and mixed changes: BSDS100 moves from 26.68 to 26.65 dB. The paper links the stronger gains to TinyLUT’s larger number of feature channels, which gives the shifts more independent observations to combine.",
-        "The results also do not close the quality gap to large restoration networks. For example, supplementary grayscale denoising at noise level 25 gives ShiftLUT-F 29.98 dB on Set12, while SwinIR reaches 31.01 dB. That comparison puts the contribution in context: ShiftLUT improves what can be done with compact tables rather than establishing tables as the highest-quality solution at any cost.",
-        "At deployment, the offset predictor is gone. What remains is the spatial pattern learned during training, the reduced branch computation, and the table-buffer strategy. Those choices determine the method’s storage and runtime advantage."
+        "Supplementary Table 5 returns to the decision to discard the predictor. Across four test sets the cost was just 0.01 to 0.02 dB. On Urban100, the image-dependent version reached 25.14 dB and its fixed successor 25.12. Learning continuous movements first also beat both tested ways of training discrete shifts directly.",
+        "Transferring the shifts to TinyLUT helped on Urban100, while SPLUT gained nothing there. The authors point to the greater choice of neighbors available with TinyLUT’s 16 channels against SPLUT’s four, although other architectural differences remain.",
+        "For the phone enlarging a line drawing, the expensive search for useful neighbors can happen well before anyone opens the file. One question remains about the training cost. Would a hand-chosen pattern covering the same area have done as well? The experiments compare ways of learning the shifts and leave that simpler possibility open."
       ]
     }
   ],
   "references": [
     {
-      "label": "Original paper",
-      "url": "https://arxiv.org/abs/2603.00906"
+      "label": "Read the version discussed here (arXiv 2603.00906v2)",
+      "url": "https://arxiv.org/abs/2603.00906v2"
     }
   ],
   "evidence": [
     {
-      "claim": "Static integer shifts replace predictor",
-      "location": "Section 3.2; Figure 2",
-      "source": "https://arxiv.org/abs/2603.00906"
+      "claim": "For fourfold super-resolution, first-stage versus second-stage PSNR was 31.35 versus 31.33 on Set5, 28.12 versus 28.11 on Set14, 27.23 versus 27.21 on BSDS100 and 25.14 versus 25.12 dB on Urban100. Displayed drops range from 0.01 to 0.02 dB.",
+      "location": "PDF p. 12, supplementary Section S2, Table 5, first two rows.",
+      "source": "https://arxiv.org/pdf/2603.00906v2"
     },
     {
-      "claim": "104 KB, 84 ms, 28.19 average versus 171 KB, 146 ms, 28.01",
-      "location": "Table 1; Section 4.2",
-      "source": "https://arxiv.org/abs/2603.00906"
+      "claim": "The offset network predicts a displacement pair for each channel. At the end of stage one the reported offset variances were mostly below $10^{-3}$. The authors interpret this as weak dependence on input content and replace the predictor with rounded mean offsets.",
+      "location": "PDF p. 4, Section 3.2, Equations 1–2 and Two-stage training strategy.",
+      "source": "https://arxiv.org/pdf/2603.00906v2"
     },
     {
-      "claim": "Mixed SPLUT transfer and denoising gap",
-      "location": "Supplementary Tables 6 and 8",
-      "source": "https://arxiv.org/abs/2603.00906"
+      "claim": "A joint table with B possible values for each of N inputs requires $B^N$ entries. A 3 × 3 patch has nine inputs, giving $256^9$ combinations at full eight-bit precision. Separable mapping uses individual one-dimensional tables and averages their outputs.",
+      "location": "PDF p. 2, Section 2.1, Reduce Number of Indexing Entries. PDF pp. 11–12, supplementary Section S1, Transferring and Separable Mapping Strategy, Equation 10.",
+      "source": "https://arxiv.org/pdf/2603.00906v2"
+    },
+    {
+      "claim": "Figure 2b depicts continuous displacement pairs (0.0, 1.2), (0.9, 0.0) and (−0.8, 0.0), followed by fixed pairs (0, 1), (1, 0) and (−1, 0). The predictor is discarded. Stage one uses bilinear interpolation.",
+      "location": "PDF p. 3, Figure 2b and its caption. PDF p. 4, Section 3.2, Equation 2.",
+      "source": "https://arxiv.org/pdf/2603.00906v2"
+    },
+    {
+      "claim": "Each Shift-Block applies LSS, pointwise mixing and a 3 × 3 depthwise convolution in sequence. ShiftLUT-L stacks seven blocks. A pointwise block alone has a 1 × 1 receptive field. Convolutions are converted to one-dimensional tables.",
+      "location": "PDF pp. 3–4, Section 3.1, Deep Feature Processing and Final Restoration, Figure 2a. PDF p. 4, Section 3.2, Design of LSS.",
+      "source": "https://arxiv.org/pdf/2603.00906v2"
+    },
+    {
+      "claim": "The six-bit and two-bit branches shown in Figure 2a split 11111111 into 11111100 and 00000011, equivalent to 255 = 252 + 3. Each branch applies a 3 × 3 convolution before elementwise feature addition.",
+      "location": "PDF p. 3, Figure 2a and Section 3.1, Feature Extraction. PDF p. 5, Section 3.3.",
+      "source": "https://arxiv.org/pdf/2603.00906v2"
+    },
+    {
+      "claim": "With symmetric deep branches, the proportion of zero activations in the lower-bit branch approaches 100% at depth. Symmetric versus asymmetric five-set average PSNR/SSIM is 28.19/0.8016 versus 28.19/0.8014, with latency of 164 versus 84 ms.",
+      "location": "PDF p. 5, Figure 4 and Section 3.3, final three paragraphs.",
+      "source": "https://arxiv.org/pdf/2603.00906v2"
+    },
+    {
+      "claim": "Figure 2c shows stride 2, stored pairs 2 → 7 and 4 → 3, interpolated pair 3 → 5 and a subsequent query returning 5. The shared buffer is filled before pixel queries and refreshed sequentially for each layer. Six-bit indices require 64 entries.",
+      "location": "PDF p. 3, Figure 2c. PDF p. 5, Section 3.4, online inference. PDF p. 14, supplementary Algorithm 1, lines 7–18.",
+      "source": "https://arxiv.org/pdf/2603.00906v2"
+    },
+    {
+      "claim": "Adaptive sampling selects the largest acceptable power-of-two stride for each table according to a weighted expected interpolation error over the original indices. This criterion does not specify a maximum per-pixel restoration error.",
+      "location": "PDF p. 5, Section 3.4, candidate set and Equation 3. PDF p. 14, Algorithm 1, lines 1–6.",
+      "source": "https://arxiv.org/pdf/2603.00906v2"
+    },
+    {
+      "claim": "Uncompressed ShiftLUT uses 217 KB and 81 ms. EAS at tolerance 0.4 uses 104 KB and 84 ms. Both report 31.33, 28.11 and 27.21 dB on Set5, Set14 and BSDS100 respectively. Uniform stride 2 uses 112 KB and 213 ms.",
+      "location": "PDF p. 8, Section 4.5, Table 4, ShiftLUT, Uniform(Step=2) and EAS(ε = 0.4) rows.",
+      "source": "https://arxiv.org/pdf/2603.00906v2"
+    },
+    {
+      "claim": "Training uses DIV2K. Fourfold super-resolution testing uses bicubic downsampling and Y-channel PSNR and SSIM on Set5, Set14, BSDS100, Urban100 and Manga109. Timing uses 320 × 180 inputs in an Android application on a Xiaomi 11 with a Snapdragon 888 CPU.",
+      "location": "PDF pp. 6–7, Sections 4.1 and 4.2, Table 1 caption and evaluation protocol.",
+      "source": "https://arxiv.org/pdf/2603.00906v2"
+    },
+    {
+      "claim": "ShiftLUT-L versus TinyLUT-F reports 28.19 versus 28.01 dB average PSNR, 104 versus 171 KB, 84 versus 146 ms and 65 × 65 versus 33 × 33 receptive fields. The displayed average difference is 0.18 dB and the area ratio is approximately 3.88. The abstract states a gain above 0.21 dB and a 3.8-fold receptive field enlargement.",
+      "location": "PDF p. 1, abstract. PDF p. 6, Table 1, ShiftLUT-L and TinyLUT-F rows, Average, Storage Size, Runtime and RF columns.",
+      "source": "https://arxiv.org/pdf/2603.00906v2"
+    },
+    {
+      "claim": "ShiftLUT-L versus TinyLUT-F PSNR is 31.33 versus 31.18 on Set5, 28.11 versus 28.01 on Set14, 27.21 versus 27.13 on BSDS100, 25.12 versus 24.92 on Urban100 and 29.16 versus 28.83 on Manga109. The smallest and largest displayed gains are 0.08 and 0.33 dB.",
+      "location": "PDF p. 6, Table 1, five dataset columns, ShiftLUT-L and TinyLUT-F rows.",
+      "source": "https://arxiv.org/pdf/2603.00906v2"
+    },
+    {
+      "claim": "The fixed second-stage model exceeds both discrete training alternatives on all four test sets. Set5, Set14, BSDS100 and Urban100 results are 31.33, 28.11, 27.21 and 25.12 dB for stage two, 30.91, 27.83, 27.04 and 24.77 for STE, and 31.11, 27.97, 27.12 and 24.95 for Gumbel-Softmax.",
+      "location": "PDF p. 12, supplementary Section S2 and Table 5, all four rows.",
+      "source": "https://arxiv.org/pdf/2603.00906v2"
+    },
+    {
+      "claim": "Adding LSS to TinyLUT changes Urban100 from 24.92 to 25.05 dB with 171 KB in both cases. SPLUT remains at 24.13 dB on Urban100 and falls from 26.68 to 26.65 on BSDS100. The authors associate the different gains with 16 channels in TinyLUT versus four in SPLUT.",
+      "location": "PDF pp. 12–13, supplementary Section S3 and Table 6, original and modified TinyLUT and SPLUT rows.",
+      "source": "https://arxiv.org/pdf/2603.00906v2"
+    },
+    {
+      "claim": "The reported shift comparisons cover LSS versus its removal and two discrete training alternatives. A matched hand-chosen shift pattern is proposed as a further control.",
+      "location": "PDF p. 8, Section 4.5 and Figure 8. PDF p. 12, supplementary Section S2 and Table 5.",
+      "source": "https://arxiv.org/pdf/2603.00906v2"
     }
   ],
-  "status": "complete"
+  "status": "complete",
+  "schematic": {
+    "src": "images/explainers/shiftlut-field-plate.svg",
+    "alt": "Three feature planes highlight different source cells, whose paths meet at the same location before lookup-table mixing.",
+    "caption": "Schematic. The highlighted cells illustrate how channel shifts move features from different spatial positions into a shared location before pointwise mixing. Actual shift choices are learned, not set by this drawing.",
+    "sourceLabel": "Original research source",
+    "sourceUrl": "https://arxiv.org/abs/2603.00906v2"
+  }
 }

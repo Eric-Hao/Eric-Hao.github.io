@@ -1,8 +1,8 @@
 {
   "key": "vortex",
   "title": "Tracking vortex surfaces with a virtual transport velocity",
-  "standfirst": "A virtual transport velocity separates the motion of vortex surfaces from the motion of fluid particles, revealing when dissipation can coexist with preserved topology and when a visualization is following the wrong structure.",
-  "thesis": "Vortex tracking in a non-ideal flow is a transport problem, not merely a surface-extraction problem: the right carrier velocity can preserve vortex identity, but only under explicit mathematical conditions.",
+  "standfirst": "A numerical tracker shows vortex surfaces merging in a flow whose vortex lines stay fixed. The error survives an apparently excellent test of whether the lines lie on the surfaces.",
+  "thesis": "Hao, Xiong and Yang derive a transport velocity from the vorticity equation and use flux measurements to distinguish credible surface motion from a change of labels.",
   "source": {
     "label": "Hao, Xiong and Yang · Journal of Fluid Mechanics 863, 513–544 (2019)",
     "url": "https://doi.org/10.1017/jfm.2018.1014",
@@ -11,25 +11,27 @@
   "sections": [
     {
       "id": "fluid-is-not-vortex",
-      "title": "When fluid motion stops preserving vortex surfaces",
+      "title": "A collision the equations rule out",
       "paragraphs": [
-        "Imagine drawing a loop around a bundle of vortex lines and letting the fluid carry it. In an ideal flow, the loop keeps enclosing the same vorticity flux. This is the useful promise behind Kelvin’s circulation theorem and Helmholtz’s frozen-in picture: following fluid particles also follows vortex structure. Viscosity, pressure and density gradients that are not aligned, or non-conservative forces can break that correspondence. The fluid still moves, but a surface carried by it need not remain the same vortex surface.",
-        "Hao, Xiong and Yang ask whether a different velocity can restore this correspondence. Their answer has two parts. Some non-ideal flows admit an exact, smooth “virtual velocity” that transports vorticity as if it were frozen in. Other flows do not, but a suitable approximation can still make vortex tracking more faithful. The distinction matters: this is neither a claim that real-fluid reconnection disappears nor a new universal definition of a vortex."
+        "Two ellipsoids flatten against each other and appear to merge. The vortex lines drawn over their surfaces fit so well that the mean tangency error stays below 1%. Yet in this magnetic Taylor–Green flow the equations give an unusually decisive verdict on the collision. Every vortex line keeps its original geometry as the flow evolves.",
+        "A researcher interested in reconnection could read a change in which lines join up from just such a sequence. Here the moving surfaces have quietly changed which lines they contain. Checking their fit at every instant leaves the error undetected.",
+        "Hao, Xiong and Yang ask what velocity could carry a surface forward while respecting the evolution of the vorticity itself."
       ]
     },
     {
       "id": "change-the-carrier",
-      "title": "Absorbing non-ideal forcing into a drift velocity",
+      "title": "A velocity that accounts for forces",
       "paragraphs": [
-        "Vorticity, ω, is the curl of the physical velocity u. Its evolution contains transport by u and a source term given by the curl of the non-ideal force F. The authors seek a velocity v that absorbs that source into transport. In the equation below, the physical vorticity remains the quantity being tracked. Only the velocity carrying its lines and surfaces changes.",
-        "The difference v − u is a drift velocity. Where the force component parallel to vorticity can be absorbed into a smooth scalar potential, the perpendicular drift is ω × F⊥ divided by |ω|². A force acting across vortex lines can therefore be represented as motion of those lines relative to the fluid. Motion parallel to a line does not change the line’s geometry, leaving a freedom that the authors fix when choosing a particular velocity.",
-        "This construction has a sharp boundary. A sufficient condition is that the vorticity-parallel force be irrotational and that vorticity remain nonzero throughout the region swept out by the tracked structure. The resulting velocity must be globally smooth there. These are sufficient conditions, not a complete classification of possible flows. At a vorticity null, division by |ω|² can become singular; more generally, a globally suitable scalar potential may not exist."
+        "Vorticity $\\boldsymbol{\\omega}$ is the curl of fluid velocity $\\mathbf u$. In the first expression below, $\\mathbf F$ collects forces per unit mass, including magnetic and viscous contributions, whose curl can change the vorticity. The second asks whether transport by a velocity $\\mathbf v$ can reproduce that entire evolution.",
+        "In Figure 1 the red drift $\\mathbf v_d=\\mathbf v-\\mathbf u$ must produce the required correction through a cross product with black vorticity. A cross product can only point perpendicular to vorticity. The blue force has a parallel component too. The dashed green arrow shows the freedom that resolves this difficulty. Adding a potential gradient leaves the curl unchanged.",
+        "When the gradient cancels just the parallel force, the transverse drift is $\\boldsymbol{\\omega}\\times\\mathbf F_\\perp/|\\boldsymbol{\\omega}|^2$. A curl-free parallel force and nonvanishing vorticity throughout the swept region are sufficient for this construction. At a null the denominator vanishes and the direction defining the decomposition disappears.",
+        "More generally the potential need only supply the right derivative along each vortex line. It can also contribute transversely. The authors construct an integrable Arnold–Beltrami–Childress example where a suitable potential exists even though the parallel force has nonzero curl."
       ],
       "equation": "\\partial_t\\boldsymbol{\\omega}=\\nabla\\times(\\mathbf{u}\\times\\boldsymbol{\\omega}+\\mathbf{F})=\\nabla\\times(\\mathbf{v}\\times\\boldsymbol{\\omega})",
       "figure": {
         "src": "images/deep-read/vortex/c021dcc97eba20c8881b.png",
         "alt": "Vector diagram decomposing non-ideal force and drift velocity parallel and perpendicular to vorticity.",
-        "caption": "Figure 1 separates the force and drift into components parallel and perpendicular to vorticity. The perpendicular drift changes the geometry of a vortex line; a component along the line does not. The smoothness and existence conditions discussed below are needed to extend this local construction to a transported structure.",
+        "caption": "Figure 1. Follow the dashed green arrow from the tip of the blue force vector. Adding this gradient leaves a vertical green vector perpendicular to vorticity. The red drift can generate that vector through a cross product with the black vorticity arrow.",
         "sourceLabel": "Hao, Xiong and Yang (2019), Figure 1 and equations 2.21–2.26, p. 519",
         "sourceUrl": "https://doi.org/10.1017/jfm.2018.1014"
       },
@@ -37,43 +39,46 @@
     },
     {
       "id": "surface-identity",
-      "title": "Tangency alone cannot establish surface identity",
+      "title": "Many answers pass the tangency test",
       "paragraphs": [
-        "To turn this idea into a tracking method, the paper uses a vortex-surface field: a scalar φ whose constant-value surfaces are tangent everywhere to vorticity. Its defining condition is ω · ∇φ = 0. Rather than store every vortex line individually, the method transports this scalar and extracts its level sets. With an exact smooth virtual velocity, transporting φ with v preserves the tangency condition.",
-        "Why not simply transport with u and correct any errors? Because many different surfaces can satisfy the same tangency constraint. A numerical correction can move from one valid surface to another without preserving its identity through time. The paper makes this failure concrete with a reduced magnetohydrodynamic Taylor–Green case: vorticity decays in amplitude while its lines retain their geometry, yet physical-velocity-based tracking produces surfaces that deform, collide and appear to merge. Their average tangency deviation is still below 1%. A small geometric constraint error does not establish temporal fidelity.",
-        "In the inviscid, non-resistive limit of this example, the drift is exactly −u. The virtual velocity is therefore zero, correctly leaving the vortex surfaces stationary even though the fluid itself moves."
+        "The tracker assigns a scalar label $\\phi_v$ to each point. Vortex lines lie on constant-label surfaces when $\\boldsymbol{\\omega}\\cdot\\nabla\\phi_v=0$. Smooth exact virtual transport preserves that initial relationship. The numerical check averages the absolute cosine between vorticity and the surface normal, with zero indicating perfect tangency.",
+        "A conventional numerical procedure first moves labels with the fluid, then freezes physical time and corrects the scalar along vortex lines. Many label assignments satisfy the correction. The stationary example exposes how far apart those answers can be.",
+        "Initially the magnetic field equals the Taylor–Green velocity. Equal viscosity and magnetic diffusivity reduce the vorticity and induction equations to diffusion in this case. Vorticity decays by a common factor everywhere, keeping line directions fixed even as fluid particles move.",
+        "In the inviscid, non-resistive limit the exact drift is $-\\mathbf u$. The virtual velocity vanishes and the labels can stay put. At finite diffusivity the geometry still survives the decay in strength. Conserving vortex flux imposes a stronger requirement than preserving line geometry."
       ]
     },
     {
       "id": "dissipation-without-reconnection",
-      "title": "A modified viscous flow preserves connectivity",
+      "title": "When the mesh loses sight of a gap",
       "paragraphs": [
-        "The first numerical test deliberately changes the governing dynamics. The authors remove the vorticity-parallel part of the viscous force, creating an artificial modified Navier–Stokes flow. The remaining term still dissipates enstrophy, but less strongly than ordinary viscosity. It also permits an explicit virtual velocity, with numerical smoothing near vorticity nulls. This is a controlled theoretical construction, not a replacement model validated for ordinary fluids.",
-        "At Reynolds number 100, the modified Taylor–Green flow preserves vortex-line connectivity while the ordinary flow reconnects. Figure 6 makes the difference visible near the onset of reconnection: at t = 3.65, the ordinary case has changed connections inside the highlighted region, while oppositely directed lines in the modified case remain nearly parallel. Apparent surface contact alone is not decisive. The authors warn that a shrinking gap between the modified-flow surfaces is below their visualization grid’s resolution.",
-        "The quantitative checks reinforce that distinction. Through t = 4, average vortex-surface deviation stays below 0.1% in the modified case. Flux through the two orthogonal diagnostic cross-sections remains conserved, unlike the exchange seen in the ordinary flow. The result isolates an important point: energy loss and topology change are not interchangeable descriptions of non-ideal dynamics."
+        "Could dissipation continue while vortex connections survive? The authors ran ordinary Navier–Stokes dynamics alongside an artificial version retaining only viscous force perpendicular to vorticity, smoothed near nulls. Both began with the same Taylor–Green velocity in a periodic cube at Reynolds number 100 on a $512^3$ grid. The modified flow still dissipates enstrophy and loses kinetic energy more slowly.",
+        "The red circles in Figure 6 mark a distinction the surface outlines nearly miss. At $t=3.65$ ordinary vortex lines bend into changed connections. In the modified flow oppositely directed lines remain almost parallel. The authors expect a gap there, although the grid cannot resolve it.",
+        "Flux through surface-bounded sections of $y=\\pi$ and $x=\\pi$ gives independent evidence. Around $t=2.6$ the ordinary flow loses $y$ flux and gains $x$ flux, preceding the close-up of changed connections. Both fluxes hold steady in the modified flow."
       ],
       "figure": {
         "src": "images/deep-read/vortex/d3f694532743edfec05f.png",
         "alt": "Three close-ups of vortex lines: ordinary flow before and during reconnection, and modified flow retaining nearly parallel lines.",
-        "caption": "Figure 6: ordinary Taylor–Green flow at t = 3.6 and 3.65, followed by modified flow at t = 3.65. Red circles mark the contrasting line connectivity. A visually closed gap does not by itself prove reconnection.",
+        "caption": "Figure 6. Panels (a) and (b) follow the ordinary flow from $t=3.6$ to $3.65$. Compare the bent vortex lines inside the red circle in (b) with the nearly parallel lines in the modified flow at the same time in (c). The line paths distinguish the two cases even where the surfaces appear to touch.",
         "sourceLabel": "Hao, Xiong and Yang (2019), Figure 6, p. 530",
         "sourceUrl": "https://doi.org/10.1017/jfm.2018.1014"
       }
     },
     {
       "id": "approximation-in-mhd",
-      "title": "Lorentz-force drift improves tracking in MHD",
+      "title": "Change the tracker and keep the flow",
       "paragraphs": [
-        "The second test keeps the magnetohydrodynamic flow and changes how its surfaces are tracked. In the insulating Taylor–Green case at Reynolds number 100, the Lorentz force is, on average, at least an order of magnitude stronger than the viscous term over 0 ≤ t ≤ 2. Its alignment with vorticity is predominantly perpendicular: the mean absolute normalized dot product remains below 0.25. That motivates an approximate drift built from the Lorentz force alone.",
-        "Both physical- and virtual-velocity calculations maintain average surface-tangency deviations below 1%, but their histories differ. The virtual calculation removes the long protrusions generated by physical-velocity tracking and nearly conserves the diagnostic vorticity flux before t = 1. After that, flux drops rapidly as the surfaces encounter vorticity nulls and reconnection develops. Better tracking here means preserving flux when appropriate and exposing its breakdown, not forcing conservation forever."
+        "The insulating magnetic Taylor–Green comparison holds the dynamics, initial labels and correction procedure fixed. Only the prediction velocity changes. Both Reynolds numbers equal 100, with equivalent $512^3$ resolution over the periodic cube.",
+        "From time zero to two the volume-averaged ratio of Lorentz to viscous force magnitudes was at least ten. Mean absolute Lorentz alignment with vorticity stayed below 0.25. The researchers therefore estimated drift using the Lorentz contribution alone, retaining viscosity in the simulated dynamics.",
+        "Both trackers kept mean tangency deviations below 1%. At $t=1$ the physically transported surfaces grew long tubular extensions absent from the flattened virtual surfaces. Figure 12 gives a reason to favour the latter. Virtual tracking stayed close to the dotted initial $y$-flux reference before $t=1$. Physical tracking failed to conserve that flux.",
+        "After $t=1$ the virtual flux fell rapidly as surfaces approached central nulls. The authors place reconnection around $t=1.5$ in the surface sequence."
       ]
     },
     {
       "id": "what-survives",
-      "title": "Conditions for reliable vortex tracking",
+      "title": "Evidence worth asking of a collision",
       "paragraphs": [
-        "This work supplies an exact construction for a restricted class of non-ideal flows and a useful approximation in specific low-Reynolds-number simulations. It does not establish a smooth global virtual velocity for general three-dimensional turbulence. Strong parallel forcing, vorticity nulls and unresolved small scales remain consequential limitations.",
-        "Reliable tracking requires checking the transport law and diagnostic flux alongside surface tangency. In these examples, the flux history distinguishes preserved vortex identity from spurious deformation and from genuine breakdown near vorticity nulls."
+        "Early flux agreement supports the authors’ explanation that the long extensions arose from ambiguity in label correction. Average force alignment offers little assurance near a null, precisely where the drift formula fails. These low-Reynolds-number examples leave general existence and uniqueness of smooth virtual transport in three-dimensional turbulence open.",
+        "For a suspected collision, the useful checks reach beyond the fit of lines to a surface. Follow the local connections and measure flux through independent sections. In one flow the mesh lost the gap while both fluxes held. In another, flux had already changed direction before the close-up showed the lines turning. That difference gives the apparent contact its physical meaning."
       ]
     }
   ],
@@ -85,35 +90,102 @@
   ],
   "evidence": [
     {
-      "claim": "Exact virtual transport requires a smooth carrier; stated sufficient conditions are irrotational parallel force and nonzero vorticity in swept region.",
-      "location": "Sections 2.3–2.4, equations (2.21)–(2.32), Remark 1; pp. 519–520",
-      "source": "https://doi.org/10.1017/jfm.2018.1014"
+      "claim": "Setting the initial magnetic field equal to the Taylor–Green velocity with equal viscosity and magnetic diffusivity reduces the vorticity and magnetic induction equations to diffusion. The vorticity amplitude decays uniformly while vortex-line geometry and topology remain fixed.",
+      "location": "Section 4.2, equations (4.3)–(4.4), p. 525. Section 6.1, equation (6.1), p. 531.",
+      "source": "https://shiyingxiong.github.io/proj/VirtualVSF/VirtualVSF.pdf"
     },
     {
-      "claim": "Modified flow is artificial, dissipative and permits explicit virtual velocity.",
-      "location": "Section 2.5, equations (2.35)–(2.42), pp. 521–522",
-      "source": "https://doi.org/10.1017/jfm.2018.1014"
+      "claim": "In MHD-S at Reynolds number 100, the physically advected and corrected surfaces appear to collide and merge despite mean absolute tangency deviation below 1%. The sequence shows the normalized level 0.5 at times 0, 1, 2 and 3.",
+      "location": "Section 6.1, pp. 531–532, Figure 8 and accompanying discussion. Table 1, p. 526.",
+      "source": "https://shiyingxiong.github.io/proj/VirtualVSF/VirtualVSF.pdf"
     },
     {
-      "claim": "Modified-flow surface deviation below 0.1%; reconnection comparison and unresolved gap caveat.",
-      "location": "Sections 5.1–5.2, Figures 4, 6 and 7, pp. 527–531",
-      "source": "https://doi.org/10.1017/jfm.2018.1014"
+      "claim": "Vorticity is the curl of the physical velocity. Its equation contains the curl of the non-ideal force, and exact virtual transport requires equality of the two curls in the displayed equation.",
+      "location": "Section 2.1, equations (2.2)–(2.4) and (2.7)–(2.8), pp. 516–517. Section 4.2, equation (4.3), p. 525.",
+      "source": "https://shiyingxiong.github.io/proj/VirtualVSF/VirtualVSF.pdf"
     },
     {
-      "claim": "Physical tracking gives spurious deformation despite less than 1% deviation; inviscid reduced example has zero virtual velocity.",
-      "location": "Section 6.1, equation (6.1), Figure 8, pp. 531–532",
-      "source": "https://doi.org/10.1017/jfm.2018.1014"
+      "claim": "Figure 1 depicts black vorticity, blue force, red drift and the green potential gradient and cross product. The drift is the virtual velocity minus the physical velocity. Its parallel component drops out of the cross product, and the potential satisfies a constraint along vorticity.",
+      "location": "Section 2.3, Figure 1 and equations (2.21)–(2.26), p. 519.",
+      "source": "https://shiyingxiong.github.io/proj/VirtualVSF/VirtualVSF.pdf"
     },
     {
-      "claim": "MHD Lorentz force dominance, alignment below 0.25 and near-conservation before t = 1.",
-      "location": "Sections 6.2–6.3, Figures 9–12, pp. 533–536",
-      "source": "https://doi.org/10.1017/jfm.2018.1014"
+      "claim": "With the potential gradient cancelling the parallel force, the transverse drift equals the cross product of vorticity with the perpendicular force divided by squared vorticity magnitude. Irrotational parallel force and nonvanishing vorticity in the swept region are sufficient conditions. The decomposition fails at a null.",
+      "location": "Section 2.4, equations (2.27)–(2.32) and Remark 1, p. 520.",
+      "source": "https://shiyingxiong.github.io/proj/VirtualVSF/VirtualVSF.pdf"
     },
     {
-      "claim": "Force and drift decompose into components parallel and perpendicular to vorticity; the parallel drift is arbitrary because its cross product with vorticity vanishes.",
-      "location": "Figure 1, §2.3, equations 2.21–2.26, p. 519",
-      "source": "https://doi.org/10.1017/jfm.2018.1014"
+      "claim": "The integrable Arnold–Beltrami–Childress example admits an explicit potential and drift with nonzero curl of the parallel force. The general potential constraint fixes only the derivative along vorticity.",
+      "location": "Section 2.3, equation (2.25), p. 519. Appendix A.2, equations (A5)–(A9), p. 540.",
+      "source": "https://shiyingxiong.github.io/proj/VirtualVSF/VirtualVSF.pdf"
+    },
+    {
+      "claim": "A vortex-surface field has zero dot product between vorticity and its gradient. Smooth exact virtual transport preserves initial tangency. The numerical deviation is the volume mean of the absolute normalized dot product, with zero representing exact tangency.",
+      "location": "Sections 3.1–3.2, equations (3.1) and (3.5)–(3.6), pp. 522–523. Section 4.3, equation (4.9), p. 526.",
+      "source": "https://shiyingxiong.github.io/proj/VirtualVSF/VirtualVSF.pdf"
+    },
+    {
+      "claim": "The two-time method predicts by advection and corrects along frozen vorticity in pseudo time. The authors explain that correction can move the solution between distinct valid vortex-surface fields.",
+      "location": "Section 4.3, equations (4.6)–(4.8), pp. 525–526. Section 6.1, p. 531.",
+      "source": "https://shiyingxiong.github.io/proj/VirtualVSF/VirtualVSF.pdf"
+    },
+    {
+      "claim": "For the steady magnetic case in the limit of zero viscosity and zero magnetic diffusivity, the exact drift is minus the fluid velocity and the virtual velocity is zero. Flux preservation imposes a stronger condition than line preservation.",
+      "location": "Section 6.1, p. 532, following Figure 8. Section 2.2, Theorem 2 and equations (2.11)–(2.15), p. 518.",
+      "source": "https://shiyingxiong.github.io/proj/VirtualVSF/VirtualVSF.pdf"
+    },
+    {
+      "claim": "The artificial modified Navier–Stokes equation retains only the perpendicular viscous force. The enstrophy dissipation term acquires a factor between zero and one. Kinetic energy decays more slowly in HD-MNS than in HD-NS.",
+      "location": "Section 2.5, equations (2.35)–(2.42), pp. 521–522. Section 5.1, pp. 527–528, Figure 3(a).",
+      "source": "https://shiyingxiong.github.io/proj/VirtualVSF/VirtualVSF.pdf"
+    },
+    {
+      "claim": "The hydrodynamic simulations start from the same Taylor–Green velocity in a periodic cube of side $2\\pi$ with $512^3$ grid points and Reynolds number 100. The modified viscous term is smoothed at nulls with $\\epsilon=10^{-6}$.",
+      "location": "Section 4.1, equations (4.1)–(4.2) and smoothing prescription, pp. 524–525. Table 1, p. 526.",
+      "source": "https://shiyingxiong.github.io/proj/VirtualVSF/VirtualVSF.pdf"
+    },
+    {
+      "claim": "Figure 6 shows the normalized surface level 0.5 in HD-NS at times 3.6 and 3.65 and HD-MNS at 3.65. Red dotted circles in panels (b) and (c) mark changed connections and nearly parallel oppositely directed lines, respectively. The expected modified-flow gap is unresolved.",
+      "location": "Section 5.2, Figure 6 and first paragraph following the figure, p. 530.",
+      "source": "https://shiyingxiong.github.io/proj/VirtualVSF/VirtualVSF.pdf"
+    },
+    {
+      "claim": "The diagnostic sections lie on the planes $y=\\pi$ and $x=\\pi$. Around time 2.6 in HD-NS, the $y$ flux decreases and the $x$ flux increases. Both remain conserved in HD-MNS. The reported flux signal precedes the local close-ups at 3.65.",
+      "location": "Section 5.2, definitions of the integration regions and fluxes, p. 530, Figures 6–7, pp. 530–531. Section 7, p. 538.",
+      "source": "https://shiyingxiong.github.io/proj/VirtualVSF/VirtualVSF.pdf"
+    },
+    {
+      "claim": "MHD-I and MHD-IV use the same insulating magnetic Taylor–Green dynamics and initial surface field. The prediction velocities differ, while the correction procedure is shared. The periodic-cube grid is $512^3$ for the flow and the equivalent surface-field resolution. Both Reynolds numbers equal 100.",
+      "location": "Sections 4.2–4.3, equations (4.3), (4.5)–(4.8) and Table 1, pp. 525–526. Section 6.2, Figure 9 and discussion, p. 533.",
+      "source": "https://shiyingxiong.github.io/proj/VirtualVSF/VirtualVSF.pdf"
+    },
+    {
+      "claim": "From time 0 to 2 the volume-averaged magnitude ratio of Lorentz to viscous force is at least an order of magnitude, and the mean absolute normalized Lorentz-force alignment with vorticity remains below 0.25. The approximation uses the Lorentz contribution alone in the drift while the MHD equations retain viscosity.",
+      "location": "Section 4.2, equation (4.3), p. 525. Table 1, p. 526. Section 6.2, Figure 9 and equations (6.2)–(6.3), p. 533.",
+      "source": "https://shiyingxiong.github.io/proj/VirtualVSF/VirtualVSF.pdf"
+    },
+    {
+      "claim": "Mean absolute surface deviation remains below 1% for both insulating cases from time 0 to 2. At time 1, MHD-I shows tubular protrusions absent in MHD-IV. The authors attribute those protrusions to non-uniqueness of surface-field solutions.",
+      "location": "Section 6.2, pp. 533–534. Figures 10(b) and 11(b), pp. 534–535.",
+      "source": "https://shiyingxiong.github.io/proj/VirtualVSF/VirtualVSF.pdf"
+    },
+    {
+      "claim": "Figure 12 marks initial $\\Phi_y$ with a dotted line. MHD-IV approximately conserves this flux before time 1, then shows rapid decay near the central nulls. MHD-I fails to conserve it throughout the evolution. The surface sequence places reconnection around time 1.5.",
+      "location": "Sections 6.2–6.3, pp. 534–535, Figure 11(c), p. 535, and Figure 12, p. 536.",
+      "source": "https://shiyingxiong.github.io/proj/VirtualVSF/VirtualVSF.pdf"
+    },
+    {
+      "claim": "The demonstrated three-dimensional simulations are low-Reynolds-number examples. General existence and uniqueness of smooth virtual transport and treatment of singularities at vorticity nulls remain unresolved.",
+      "location": "Section 2.4, p. 520. Section 4.4, p. 527. Section 7, p. 538.",
+      "source": "https://shiyingxiong.github.io/proj/VirtualVSF/VirtualVSF.pdf"
     }
   ],
-  "status": "complete"
+  "status": "complete",
+  "schematic": {
+    "src": "images/explainers/vortex-field-plate.svg",
+    "alt": "A conceptual surface with a vector construction contrasts the fluid motion, transverse drift, and resulting carrier velocity.",
+    "caption": "Schematic. The carrier differs from the fluid by a transverse drift derived from the vorticity equation where the required conditions hold. This is a geometry schematic, not a measured path or a claim that such a carrier always exists.",
+    "sourceLabel": "Original research source",
+    "sourceUrl": "https://doi.org/10.1017/jfm.2018.1014"
+  }
 }

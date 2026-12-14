@@ -1,8 +1,8 @@
 {
   "key": "cpga",
   "title": "CPGA: reusing codec motion and residuals for video enhancement",
-  "standfirst": "CPGA uses motion vectors, predictions, and residuals already produced by a video codec to recover detail after compression.",
-  "thesis": "Codec metadata supplies useful temporal and spatial evidence, but the measured improvement is incremental and depends on access to the compressed representation.",
+  "standfirst": "A video decoder has already used motion vectors to build its pictures. CPGA finds a small additional improvement when it applies the same instructions to features learned after decoding.",
+  "thesis": "Reusing codec motion to align learned features improves luminance reconstruction even with prediction pictures and residuals available at the same model size.",
   "source": {
     "label": "CPGA: Coding Priors-Guided Aggregation Network for Compressed Video Quality Enhancement",
     "url": "https://openaccess.thecvf.com/content/CVPR2024/papers/Zhu_CPGA_Coding_Priors-Guided_Aggregation_Network_for_Compressed_Video_Quality_Enhancement_CVPR_2024_paper.pdf",
@@ -11,59 +11,63 @@
   "sections": [
     {
       "id": "discarded-evidence",
-      "title": "What the decoded frame leaves out",
+      "title": "Should the player keep the motion vectors?",
       "paragraphs": [
-        "A video decoder produces an image, but that image is only one product of a much richer computation. To compress a moving scene, a codec predicts blocks from other frames, records where those blocks came from, and stores a residual correction. A conventional enhancement network usually receives the decoded pixels. It must then infer motion and structure again from images already damaged by quantization.",
-        "CPGA asks whether restoration can reuse that earlier work. Its inputs include motion vectors, predictive frames, and residual frames extracted from the compressed bitstream. These are not measurements of the missing original image. They are evidence about how the codec represented it. The distinction matters: a motion vector is selected for coding efficiency and need not equal the physical motion of an object."
+        "Suppose a video player is about to discard the motion vectors it used to decode a person walking past a railing. The picture is ready. A separate enhancement network will soon try to recover the soft outline of an arm by looking at nearby frames. If it searches slightly too far, it may bring back a sharp stripe of railing. Is there any reason to save the decoder’s instructions for that second search?",
+        "The answer seems less obvious once the player can also supply the decoder’s prediction pictures. Those pictures already embody its decisions about how to move pieces of the scene. The player even has the residuals, the corrections used to reconstruct the decoded pictures from those predictions.",
+        "CPGA puts the apparent redundancy to a direct test. It lets the enhancer use both of those intermediate products, then asks whether the motion instructions still help when applied to a different representation of the footage."
       ]
     },
     {
       "id": "three-signals",
-      "title": "Motion vectors and predictions guide temporal alignment",
+      "title": "What can move after decoding",
       "paragraphs": [
-        "Consider a camera following a cyclist past a fence. Motion vectors indicate where the codec found useful matching blocks. The predictive frame shows the resulting motion-compensated estimate. The residual records what this estimate failed to explain, often emphasizing boundaries, newly exposed regions, and fine structure. CPGA assigns these signals different roles instead of concatenating them indiscriminately.",
-        "The inter-frame temporal aggregation module processes a window of seven decoded frames. It extracts features from the frames and their predictions, then warps frame features using motion vectors. The current frame is compared with both the predicted-frame features and the warped features. Their responses determine how neighboring information is weighted before fusion and deformable convolution. Codec motion therefore provides an initial alignment cue, while learned aggregation retains room to correct it.",
-        "This is important around occlusions. A block prediction can look plausible while pointing to content that is no longer visible. The architecture does not assume that every codec correspondence deserves equal trust. Its learned weighting and subsequent deformable aggregation can use evidence from multiple representations."
+        "The middle picture in the strip across Figure 3 is the target. Three earlier and three later pictures give the network other views of the figure and railing. The central question for each view is how much its features should influence the outline in the middle.",
+        "Follow $P$ into the upper convolution on the left. This path extracts features from pictures the decoder has already predicted. The lower path starts with features extracted from decoded pictures, which include the effect of the corrections. CPGA moves these features according to the motion vectors marked $MV$. The window contains six sets of vectors, so the first picture’s features pass through unchanged.",
+        "The order of operations gives the two paths different evidence to work with. Suppose a correction helped restore part of a sleeve missing from a prediction. A feature extractor looking at the decoded picture could respond to that sleeve. The motion instructions can now move that response even though the original prediction offered a poor view of it.",
+        "The multiplication signs show how CPGA consults the target. Its features multiply the prediction features and the motion-aligned features element by element. The summed responses pass through a softmax to weight the decoded features. A fusion network and a deformable convolution with learned sampling offsets give the enhancer another opportunity to adjust where it gathers information."
       ],
       "figure": {
         "src": "images/source/cpga-editorial-architecture.webp",
         "alt": "CPGA architecture with motion vectors, predictive frames, a three-scale residual branch, and an output skip connection.",
-        "caption": "Figure 3 separates codec-guided temporal aggregation on the left from residual-guided spatial aggregation on the right. The two routes reuse different products of decoding; the final network predicts a correction to the current frame.",
+        "caption": "Follow $P$ through the upper convolution and $MV$ into the green warping operation. Their paths meet before the softmax, so both influence the weight given to decoded features. The current residual enters separately on the right, where it guides three stages of spatial aggregation.",
         "sourceLabel": "Original paper, Figure 3, p. 2967",
         "sourceUrl": "https://openaccess.thecvf.com/content/CVPR2024/papers/Zhu_CPGA_Coding_Priors-Guided_Aggregation_Network_for_Compressed_Video_Quality_Enhancement_CVPR_2024_paper.pdf"
       }
     },
     {
       "id": "residual-guide",
-      "title": "Residual-guided spatial aggregation at three scales",
+      "title": "A correction can trace a contour",
       "paragraphs": [
-        "After temporal fusion, CPGA introduces the residual of the current frame through a multi-scale non-local aggregation module. Non-local means that the representation can combine information across distant spatial positions rather than only adjacent pixels. Residual features guide that aggregation at three resolutions, followed by coarse-to-fine upsampling and fusion.",
-        "The intuition is practical. In the cyclist example, the codec residual may highlight the outline of the rider and repeated fence edges more strongly than a smooth patch of sky. The network can direct its spatial aggregation toward these informative regions. A final quality-enhancement module uses channel attention and horizontal and vertical feature shifts to broaden the receptive field before producing an image correction.",
-        "A residual is not a perfect importance map. It also reflects prediction decisions and quantization, and weak residual values do not prove that a region is fully reconstructed. The method learns how to exploit this imperfect cue rather than treating it as ground truth."
+        "Consider a prediction that puts a vertical rail slightly to the left of its current position. The difference between the prediction and the picture can pick out both sides of the misplaced rail. The authors argue that such concentrations of prediction error around contours make residuals useful guides to spatial structure.",
+        "On the right of Figure 3 the current residual supplies the orange features. The temporal calculation supplies the blue ones. Both shrink in resolution twice. The first aggregation operates on the smallest pair, then each finer stage receives the enlarged result of the preceding one along with its own pair of features.",
+        "Inside each stage, the residual determines weights over spatial locations. The network pools picture features with those weights into a summary containing one value per channel. A contour some distance away can consequently influence the information available at the current location.",
+        "The final enhancement operation shifts some channels horizontally and vertically and applies channel attention. The long connection from the middle picture to the output preserves the decoded frame as a starting point. CPGA adds its learned correction there."
       ]
     },
     {
       "id": "dataset",
-      "title": "VCP exposes HEVC coding priors for 300 clips",
+      "title": "Keeping the instructions with the right pictures",
       "paragraphs": [
-        "The accompanying VCP dataset is a substantial part of the contribution. It contains 300 source clips, each with 48 frames, with content spanning everyday scenes, cities, nature, and sports. The authors encode them with HEVC HM 16.25 under Low Delay B and Random Access configurations at quantization parameters 22, 27, 32, and 37. Larger quantization parameters generally imply stronger compression and more lost detail.",
-        "Providing aligned raw videos, decoded videos, and coding priors makes it possible to study restoration in the compressed domain directly. It also makes the experimental setting specific. These results concern defined HEVC configurations, not arbitrary online videos after an unknown chain of transcodes. Deploying the method requires a decoder or extraction path that exposes the relevant side information."
+        "A collection of decoded videos alone would make this experiment difficult to reproduce. Re-encoding a picture to obtain motion vectors would supply the decisions of a different encode. The authors assembled the Video Coding Priors dataset, or VCP, so that each prediction, residual and vector set corresponds to the bitstream that produced the input pictures.",
+        "They encoded 300 clips of 48 frames with HEVC HM 16.25 in Low Delay B and Random Access modes at quantization parameters 22, 27, 32 and 37. They trained CPGA and retrained five competitors on VCP using each method’s settings, then tested on 18 JCT-VC sequences under both modes and all four settings."
       ]
     },
     {
       "id": "measurements",
-      "title": "A 0.03 dB gain over STDR at QP 37",
+      "title": "The value of the supposedly redundant signal",
       "paragraphs": [
-        "The authors retrain competing methods on VCP and evaluate 18 standard sequences. At QP 37 under Low Delay B, CPGA improves luminance PSNR by 0.82 dB over the compressed input, compared with 0.79 dB for STDR and 0.69 dB for STDF-R3L. The gain over the strongest of these baselines is therefore 0.03 dB, not 0.82 dB. PSNR measures pixel reconstruction error; it does not directly measure viewer preference.",
-        "The ablation is more informative about the central mechanism. Removing all coding priors gives a 0.69 dB gain. Motion vectors and predictive frames together raise it to 0.77 dB; the full three-prior system reaches 0.82 dB. Model size also increases from 1.242 million to 1.386 million parameters, so the comparison is not a perfectly fixed-capacity isolation of the input signals.",
-        "Average gains do not imply a win on every sequence. In Table 2, CPGA is slightly below STDR on PartyScene and BlowingBubbles at QP 37, while matching it on several others. The paper also shows smaller PSNR fluctuations on BasketballPass, useful evidence for temporal stability but not a broad human study of flicker."
+        "The most useful rows in Table 5 are Models 6 and 7. Both have 1.386 million parameters. Both receive predictions and residuals. At Low Delay B and QP 37, adding motion vectors raises the average luminance PSNR gain over the compressed picture from 0.79 to 0.82 dB. The extra instructions reduce squared reconstruction error even after the decoder has used them once.",
+        "Removing residuals makes it possible to check the relationship in the other direction. At equal model size the joint temporal design gains 0.05 dB over motion alone and 0.04 dB over prediction alone. Adding residuals back improves the joint result by another 0.05 dB, though that change also buys 38,000 parameters.",
+        "STDR estimates alignment offsets from features with several receptive fields. CPGA leads it by 0.03 dB on average under these encoding conditions. On PartyScene, STDR wins on PSNR while CPGA wins on structural similarity. The average offers little basis for identifying which path recovered any individual outline."
       ]
     },
     {
       "id": "deployment",
-      "title": "Integration costs and future-frame buffering",
+      "title": "The price of a centered view",
       "paragraphs": [
-        "The deployment question is whether the modest quality improvement survives the full integration cost. The reported network-speed comparison does not by itself establish end-to-end savings once prior extraction, buffering, and memory traffic are included. The seven-frame window also uses future frames, which matters for live playback. For a codec-aware enhancement pipeline, the paper offers a concrete design; for a pixels-only restoration service, its required inputs may be the main obstacle."
+        "At 1280 × 720 the authors report 4.08 frames per second for CPGA and 3.65 for STDR. Those rates describe processing throughput. For an interior target the player must also obtain three future pictures before it has the full window, even when the bitstream uses Low Delay B.",
+        "A player that already exposes the decoder’s intermediate pictures has a measured reason to retain motion vectors too. The benefit is small enough that the practical decision turns on whether the player can supply those signals and accommodate the wait for the other side of the walking figure’s stride."
       ]
     }
   ],
@@ -75,25 +79,82 @@
   ],
   "evidence": [
     {
-      "claim": "VCP comprises 300 clips of 48 frames with HEVC LDB/RA and four QPs",
-      "location": "Section 3, pp. 2966–2967",
+      "claim": "Model 6 uses predictions and residuals and gains 0.79 dB. Model 7 adds motion vectors and gains 0.82 dB. Both report 1,386K parameters, giving a difference of 0.03 dB at the displayed precision.",
+      "location": "Table 5, Models 6 and 7, and Section 5.4, p. 2970. Section 5.1, p. 2969, identifies the 18 test sequences. The ablation uses Low Delay B at QP 37.",
       "source": "https://openaccess.thecvf.com/content/CVPR2024/papers/Zhu_CPGA_Coding_Priors-Guided_Aggregation_Network_for_Compressed_Video_Quality_Enhancement_CVPR_2024_paper.pdf"
     },
     {
-      "claim": "Seven-frame temporal aggregation and residual-guided three-scale spatial aggregation",
-      "location": "Sections 4.2–4.4, Figures 3–5",
+      "claim": "Predictive frames supply decoder-aligned pictures. Motion vectors separately warp features extracted from decoded pictures. The first feature is reused because it lacks the corresponding vector in the window.",
+      "location": "Section 4.2 and Figure 3, p. 2967. The input contains $2T+1$ pictures and $2T$ motion-vector sets. Section 5.2, p. 2969, sets $T=3$, yielding seven pictures and six vector sets.",
       "source": "https://openaccess.thecvf.com/content/CVPR2024/papers/Zhu_CPGA_Coding_Priors-Guided_Aggregation_Network_for_Compressed_Video_Quality_Enhancement_CVPR_2024_paper.pdf"
     },
     {
-      "claim": "QP37 LDB gains: CPGA 0.82 dB, STDR 0.79 dB",
-      "location": "Table 2, p. 2970",
+      "claim": "The supplied architecture image shows a moving foreground figure and railing, a central target surrounded by earlier and later pictures, separate prediction and warping paths, three non-local units and addition of the current picture at output.",
+      "location": "Figure 3, p. 2967, top picture strip, left temporal module, right spatial module and bypass from $I_t$ to the addition before $Y_t$. The limb and railing examples illustrate the mechanism.",
       "source": "https://openaccess.thecvf.com/content/CVPR2024/papers/Zhu_CPGA_Coding_Priors-Guided_Aggregation_Network_for_Compressed_Video_Quality_Enhancement_CVPR_2024_paper.pdf"
     },
     {
-      "claim": "No-prior baseline 0.69 dB versus complete model 0.82 dB",
-      "location": "Table 5, p. 2970",
+      "claim": "Target features multiply prediction features and warped features element by element. The summed responses pass through softmax to weight decoded features before FusionNet and deformable convolution.",
+      "location": "Section 4.2, equations (1)–(4) and following paragraph, p. 2968, with the operation symbols and connections in Figure 3, p. 2967.",
+      "source": "https://openaccess.thecvf.com/content/CVPR2024/papers/Zhu_CPGA_Coding_Priors-Guided_Aggregation_Network_for_Compressed_Video_Quality_Enhancement_CVPR_2024_paper.pdf"
+    },
+    {
+      "claim": "The authors attribute the spatial usefulness of residuals to prediction differences around edges and contours. Residual and temporal features are downsampled twice and aggregated from scale 2 through scale 1 to scale 0 with transposed convolutions for upsampling.",
+      "location": "Section 4.3, equation (5), p. 2968, and Figure 3, p. 2967, orange residual branch and blue temporal branch.",
+      "source": "https://openaccess.thecvf.com/content/CVPR2024/papers/Zhu_CPGA_Coding_Priors-Guided_Aggregation_Network_for_Compressed_Video_Quality_Enhancement_CVPR_2024_paper.pdf"
+    },
+    {
+      "claim": "The residual path produces softmax weights over spatial positions. Multiplication with reshaped picture features produces a global summary with one value per channel.",
+      "location": "Figure 4 and Section 4.3, p. 2968. The labeled matrix dimensions are $1\\times1\\times HW$ and $1\\times HW\\times C$, with output $1\\times1\\times C$.",
+      "source": "https://openaccess.thecvf.com/content/CVPR2024/papers/Zhu_CPGA_Coding_Priors-Guided_Aggregation_Network_for_Compressed_Video_Quality_Enhancement_CVPR_2024_paper.pdf"
+    },
+    {
+      "claim": "The enhancement module applies horizontal and vertical partial channel shifts before channel attention. Its output is added to the decoded target picture.",
+      "location": "Section 4.4, pp. 2968–2969, Figure 5, p. 2969, and output addition in Figure 3, p. 2967.",
+      "source": "https://openaccess.thecvf.com/content/CVPR2024/papers/Zhu_CPGA_Coding_Priors-Guided_Aggregation_Network_for_Compressed_Video_Quality_Enhancement_CVPR_2024_paper.pdf"
+    },
+    {
+      "claim": "VCP contains 300 training clips of 48 frames each. HEVC HM 16.25 generates Low Delay B and Random Access encodes at QPs 22, 27, 32 and 37 with motion vectors, predictive frames and residual frames extracted from bitstreams.",
+      "location": "Section 3, Data collection, and Table 1, p. 2966, with dataset analysis continuing on p. 2967.",
+      "source": "https://openaccess.thecvf.com/content/CVPR2024/papers/Zhu_CPGA_Coding_Priors-Guided_Aggregation_Network_for_Compressed_Video_Quality_Enhancement_CVPR_2024_paper.pdf"
+    },
+    {
+      "claim": "The authors trained on VCP, retrained five comparison methods using their respective settings and tested 18 JCT-VC sequences under both configurations at all four QPs. The reported gains measure enhanced versus compressed scores on the Y channel, with larger gains preferred.",
+      "location": "Sections 5.1 and 5.3, p. 2969, and Tables 2 and 3, p. 2970.",
+      "source": "https://openaccess.thecvf.com/content/CVPR2024/papers/Zhu_CPGA_Coding_Priors-Guided_Aggregation_Network_for_Compressed_Video_Quality_Enhancement_CVPR_2024_paper.pdf"
+    },
+    {
+      "claim": "At Low Delay B QP 37, Models 2, 3 and 5 each have 1,348K parameters. Motion alone gives 0.72 dB, prediction alone 0.73 dB and both 0.77 dB. The respective increments to the joint model are 0.05 and 0.04 dB.",
+      "location": "Section 5.4 and Table 5, Models 2, 3 and 5, p. 2970. Differences calculated from the displayed gains.",
+      "source": "https://openaccess.thecvf.com/content/CVPR2024/papers/Zhu_CPGA_Coding_Priors-Guided_Aggregation_Network_for_Compressed_Video_Quality_Enhancement_CVPR_2024_paper.pdf"
+    },
+    {
+      "claim": "Adding the residual to the joint temporal model raises the gain from 0.77 to 0.82 dB and the parameter count from 1,348K to 1,386K, a difference of 38K.",
+      "location": "Table 5, Models 5 and 7, p. 2970.",
+      "source": "https://openaccess.thecvf.com/content/CVPR2024/papers/Zhu_CPGA_Coding_Priors-Guided_Aggregation_Network_for_Compressed_Video_Quality_Enhancement_CVPR_2024_paper.pdf"
+    },
+    {
+      "claim": "STDR uses multiple receptive fields to estimate alignment offsets. At Low Delay B QP 37, STDR averages 0.79 dB and CPGA 0.82 dB, a 0.03 dB margin.",
+      "location": "Section 2.1, p. 2966, STDR description. Section 5.3, p. 2969, and Table 2, QP 37 Average row, p. 2970.",
+      "source": "https://openaccess.thecvf.com/content/CVPR2024/papers/Zhu_CPGA_Coding_Priors-Guided_Aggregation_Network_for_Compressed_Video_Quality_Enhancement_CVPR_2024_paper.pdf"
+    },
+    {
+      "claim": "On PeopleOnStreet, STDR gains 1.17 dB and CPGA 1.27 dB. On PartyScene, STDR gains 0.63 dB and CPGA 0.61 dB, while their structural similarity gains are respectively 1.91 and 2.02 in units of $10^{-2}$.",
+      "location": "Table 2, Low Delay B QP 37, PeopleOnStreet and PartyScene rows, p. 2970.",
+      "source": "https://openaccess.thecvf.com/content/CVPR2024/papers/Zhu_CPGA_Coding_Priors-Guided_Aggregation_Network_for_Compressed_Video_Quality_Enhancement_CVPR_2024_paper.pdf"
+    },
+    {
+      "claim": "At 1280 × 720, reported throughput is 4.08 FPS for CPGA and 3.65 FPS for STDR. The centered window requires three future pictures for an interior target.",
+      "location": "Table 4, 1280 × 720 column, p. 2970, and Section 5.3.1, p. 2969. Figure 3 and Section 4.2, p. 2967, define the centered window. Section 5.2, p. 2969, sets $T=3$.",
       "source": "https://openaccess.thecvf.com/content/CVPR2024/papers/Zhu_CPGA_Coding_Priors-Guided_Aggregation_Network_for_Compressed_Video_Quality_Enhancement_CVPR_2024_paper.pdf"
     }
   ],
-  "status": "complete"
+  "status": "complete",
+  "schematic": {
+    "src": "images/explainers/cpga-field-plate.svg",
+    "alt": "The outline of a moving arm changes position relative to a fixed railing, with arrows indicating shifts toward the middle frame.",
+    "caption": "Schematic. Follow the arm against the railing. The three drawings illustrate why codec motion can bring features into alignment before aggregation. Decoder predictions and residuals supply other cues; this is not a model output or a reconstruction of the paper’s frames.",
+    "sourceLabel": "Original research source",
+    "sourceUrl": "https://openaccess.thecvf.com/content/CVPR2024/papers/Zhu_CPGA_Coding_Priors-Guided_Aggregation_Network_for_Compressed_Video_Quality_Enhancement_CVPR_2024_paper.pdf"
+  }
 }

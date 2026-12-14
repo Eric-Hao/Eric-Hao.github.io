@@ -1,68 +1,69 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Introducing LPM · Research Lab</title><meta name="description" content="LPM combines an image restoration prior, temporal anchors, and a shortened sampling pipeline to address the constraints of large-scale video enhancement.">
-<link rel="canonical" href="https://eric-hao.github.io/research-lab/articles/lpm/"><meta property="og:type" content="article"><meta property="og:title" content="Introducing LPM"><meta property="og:description" content="LPM combines an image restoration prior, temporal anchors, and a shortened sampling pipeline to address the constraints of large-scale video enhancement."><meta property="og:url" content="https://eric-hao.github.io/research-lab/articles/lpm/">
+<title>Introducing LPM · Research Lab</title><meta name="description" content="A video can pass inspection at every clip boundary and still change colour over a long shot. LPM keeps the opening frame available long after the first clip leaves memory.">
+<link rel="canonical" href="https://eric-hao.github.io/research-lab/articles/lpm/"><meta property="og:type" content="article"><meta property="og:title" content="Introducing LPM"><meta property="og:description" content="A video can pass inspection at every clip boundary and still change colour over a long shot. LPM keeps the opening frame available long after the first clip leaves memory."><meta property="og:url" content="https://eric-hao.github.io/research-lab/articles/lpm/">
 <meta name="theme-color" content="#ffffff"><link rel="stylesheet" href="../../fonts/openai/openai-fonts.css"><link rel="stylesheet" href="../../site.css?v=83f0244b5bc2"><script src="../../app.js?v=a32fcd288e42" defer></script></head>
 <body class="article-page"><a class="skip-link" href="#main">Skip to content</a>
 <header class="site-header"><a class="home-link" href="../../../" aria-label="Home"><svg class="nav-wordmark" width="48" height="24" viewBox="0 0 48 24" aria-hidden="true"><text x="0" y="18">Home</text></svg></a><a class="blog-link" href="../../" aria-label="Blog"><svg class="nav-wordmark" width="38" height="24" viewBox="0 0 38 24" aria-hidden="true"><text x="0" y="18">Blog</text></svg></a></header>
 <main id="main" class="article-main"><section class="article-hero model-hero" style="--hero-bg:#fff">
 <div class="article-banner" aria-hidden="true"><img src="../../images/covers-index-2026/lpm.webp" width="1254" height="1254" alt="" fetchpriority="high"></div>
-<header class="article-header"><p class="eyebrow"><span>Report Jul 15, 2026</span><span>Models</span></p><h1>Introducing LPM</h1><p class="standfirst">LPM combines an image restoration prior, temporal anchors, and a shortened sampling pipeline to address the constraints of large-scale video enhancement.</p></header></section>
+<header class="article-header"><p class="eyebrow"><span>Report Jul 15, 2026</span><span>Models</span></p><h1>Introducing LPM</h1><p class="standfirst">A video can pass inspection at every clip boundary and still change colour over a long shot. LPM keeps the opening frame available long after the first clip leaves memory.</p></header></section>
 <div class="article-layout"><aside class="article-aside"><nav class="desktop-contents" aria-label="In this article">
-<a href="#spatial">Learning an input-conditioned image prior</a>
-<a href="#temporal">Factorized temporal attention and reference conditioning</a>
-<a href="#anchors">Temporal-pyramid inference across windows</a>
-<a href="#speed">One-step distillation and deployment acceleration</a>
-<a href="#evidence">Restoration quality and measurement limits</a>
+<a href="#spatial">An image that needs only half the work</a>
+<a href="#temporal">Which frame deserves extra trust?</a>
+<a href="#anchors">How frame 1 reaches frame 8</a>
+<a href="#speed">The cost of revisiting the scene</a>
+<a href="#evidence">A test for the trees</a>
 </nav><details class="mobile-contents"><summary>In this article</summary><nav aria-label="Article sections">
-<a href="#spatial">Learning an input-conditioned image prior</a>
-<a href="#temporal">Factorized temporal attention and reference conditioning</a>
-<a href="#anchors">Temporal-pyramid inference across windows</a>
-<a href="#speed">One-step distillation and deployment acceleration</a>
-<a href="#evidence">Restoration quality and measurement limits</a>
+<a href="#spatial">An image that needs only half the work</a>
+<a href="#temporal">Which frame deserves extra trust?</a>
+<a href="#anchors">How frame 1 reaches frame 8</a>
+<a href="#speed">The cost of revisiting the scene</a>
+<a href="#evidence">A test for the trees</a>
 </nav></details></aside><article class="article-body">
 <section id="constraint" class="essay-section essay-intro">
-<p>The LPM report first appeared on July 15, 2026, introducing a system for large-scale image and video enhancement. This article follows the revised report from November 6, 2026; the revision date is distinct from the report’s first publication.</p>
-<p>A restoration model can improve every frame in isolation and still produce an unpleasant video. Fabric texture may shift between frames, foliage may shimmer, and a face may change subtly when processing crosses a clip boundary. Generating plausible detail is only one requirement. The detail must remain consistent over time and faithful to the degraded observation, at a cost that permits processing large volumes of video.</p>
-<p>The LPM report treats these constraints as a system problem. It first trains an image restoration model, extends it with temporal processing, connects short inference windows through restored reference frames, and compresses a multi-step generation process for deployment. This article follows the November 2026 v2 source, whose architecture and benchmark descriptions are more specific than the broad production claims in its introduction.</p>
-<p>The authors report deployment at Kuaishou on videos accounting for approximately 45% of total viewing time, and around 20% bitrate reduction at comparable perceptual quality relative to an in-house codec. Those are operational claims made by the team, not quantities independently established by the public benchmark tables. Their relevance is the scale of the engineering constraint, rather than a substitute for restoration-quality evidence.</p>
+<p>Imagine checking a restored road shot by playing each join between processing windows. The car continues smoothly around the bend. Leaves beside the road pick up a barely perceptible change of colour at each join. Only when you put the opening and closing views side by side do you notice how much the trees have changed.</p>
+<figure class="paper-figure mechanism-figure" id="overview-illustration"><button class="figure-open" data-image="../../images/explainers/lpm-editorial-plate.webp" data-caption="AI-generated editorial illustration. The opening view can stay fixed as a shot reference even while the car changes position. The most recent restored frame moves with the shot. These illustrated exposures explain the distinction; they are not frames returned by LPM." type="button" aria-label="Enlarge figure: Three drawn exposures of a coastal road show the same car moving through the bend while landmarks stay fixed."><img src="../../images/explainers/lpm-editorial-plate.webp" alt="Three drawn exposures of a coastal road show the same car moving through the bend while landmarks stay fixed." loading="lazy"></button><figcaption>AI-generated editorial illustration. The opening view can stay fixed as a shot reference even while the car changes position. The most recent restored frame moves with the shot. These illustrated exposures explain the distinction; they are not frames returned by LPM.<span class="figure-source">Source: <a href="https://arxiv.org/abs/2607.13460v2" target="_blank" rel="noopener noreferrer">Original research source <span class="arrow-icon" aria-hidden="true"></span></a></span></figcaption></figure>
+<p>The nearly stationary trees make a particularly good place to look for errors. Each new clip inherits the last restoration as evidence about how the trees should look. A small mistake can acquire the authority of a reference simply by surviving the handoff.</p>
+<p>The Large Processing Model team wanted distant frames to share evidence while keeping the amount of footage processed at once manageable. Its solution begins with a question that also arises in restoring a single photograph. When should the model trust what it already sees?</p>
 </section>
 <section id="spatial" class="essay-section">
-<h2>Learning an input-conditioned image prior</h2>
-<p>LPM-Image operates in a compressed latent representation produced by a variational autoencoder. Its diffusion-transformer backbone is trained with rectified flow: the model learns a velocity field connecting noise to a high-quality image representation. The low-quality image is encoded too, aligned spatially, and concatenated with the noisy latent along the channel dimension. This supplies a local correspondence to the observation without a separate conditioning branch.</p>
-<p>The training curriculum first establishes broad restoration capability, then shifts toward higher-quality outputs, then explicitly refines fidelity. The report describes billion-scale image pre-training and a high-quality fine-tuning subset of approximately 48,000 images. Data filtering considers quality, texture richness, resolution, semantic balance, and near-duplicates. AI-generated images are excluded to reduce bias toward synthetic texture statistics.</p>
-<p>A final refinement stage addresses a distinctive risk of generative restoration: changing information that was already correct. In annotated text and fine-texture regions, the pipeline sometimes leaves the high-quality content undegraded while degrading the rest of the image. The model must therefore learn an identity mapping in those regions. This is a practical way to teach restraint, although it is not a guarantee that unfamiliar text or identity-sensitive detail will always be preserved.</p>
+<h2>An image that needs only half the work</h2>
+<p>Suppose a sign has crisp lettering against a blurred background. Training exclusively on damaged letters would give a model plenty of experience reconstructing strokes and little incentive to recognize a letter that needs no intervention.</p>
+<p>LPM-Image encodes the degraded photograph into a compact array of features. During training the team also encodes the clean target and mixes that representation with Gaussian noise along a straight path. The model learns the velocity along the path toward the clean image. Stacking the observed features alongside the noisy ones at corresponding locations lets it inspect the original strokes as it works.</p>
+<p>After billion-scale pretraining and fine-tuning on roughly 48,000 selected images, the team sometimes exempts annotated text and fine textures from degradation. Inside those regions an exact copy earns the right answer. The surrounding scenery can still demand substantial reconstruction. A single training image now contains evidence for both decisions.</p>
 </section>
 <section id="temporal" class="essay-section">
-<h2>Factorized temporal attention and reference conditioning</h2>
-<p>LPM-Video inserts temporal blocks after the inherited spatial transformer blocks. Spatial attention operates within each frame; temporal attention operates across frames at each spatial-token location. This factorization avoids attending jointly over every space-time token and retains the frame-wise two-dimensional autoencoder. The model can exchange information across frames while preserving the spatial restoration machinery learned on images.</p>
-<figure class="paper-figure"><button class="figure-open" data-image="../../images/source/lpm-1.webp" data-caption="Figure 3: factorized temporal blocks extend the image backbone. Mask-guided conditioning prepares the model to use high-quality references during clip-wise inference." type="button" aria-label="Enlarge figure: LPM-Video alternates spatial and temporal processing and uses a mask to distinguish restored reference frames."><img src="../../images/source/lpm-1.webp" alt="LPM-Video alternates spatial and temporal processing and uses a mask to distinguish restored reference frames." loading="lazy"></button><figcaption>Figure 3: factorized temporal blocks extend the image backbone. Mask-guided conditioning prepares the model to use high-quality references during clip-wise inference.<span class="figure-source">Source: <a href="https://arxiv.org/abs/2607.13460v2" target="_blank" rel="noopener noreferrer">LPM v2, Figure 3 <span class="arrow-icon" aria-hidden="true"></span></a></span></figcaption></figure>
-<p>Temporal attention has no explicit temporal positional embedding, a choice the paper calls NoPE. This removes a fixed positional-index range, but it does not make full-video attention free. Long inputs are still processed in clips because computation and memory remain finite. Variable-length support and an economical strategy for arbitrary-duration videos are separate requirements.</p>
-<p>Training also exposes the model to restored reference frames. A mask marks which conditioning frame is a high-quality anchor rather than a degraded observation. During the relevant fine-tuning stage, an anchor condition is replaced with its high-quality counterpart with 50% probability. The remaining cases retain the low-quality condition, reducing dependence on an ideal reference. Mixed image-and-video training helps preserve spatial detail while temporal objectives encourage consistency.</p>
+<h2>Which frame deserves extra trust?</h2>
+<p>The central pair of blocks in Figure 3 alternates attention across locations within a frame with attention across frames at each spatial location. The mask on the left adds an important distinction. An all-zero row presents ordinary observations. A one in the first position tells the model that a reference occupies that slot.</p>
+<figure class="paper-figure"><button class="figure-open" data-image="../../images/source/lpm-1.webp" data-caption="Figure 3. Compare the all-zero mask with the row beginning in one. The first position can hold a clean reference during training. The alternating spatial and temporal blocks then let that reference inform other frames." type="button" aria-label="Enlarge figure: LPM-Video alternates spatial and temporal processing and uses a mask to distinguish restored reference frames."><img src="../../images/source/lpm-1.webp" alt="LPM-Video alternates spatial and temporal processing and uses a mask to distinguish restored reference frames." loading="lazy"></button><figcaption>Figure 3. Compare the all-zero mask with the row beginning in one. The first position can hold a clean reference during training. The alternating spatial and temporal blocks then let that reference inform other frames.<span class="figure-source">Source: <a href="https://arxiv.org/abs/2607.13460v2" target="_blank" rel="noopener noreferrer">LPM v2, Figure 3 <span class="arrow-icon" aria-hidden="true"></span></a></span></figcaption></figure>
+<p>During fine-tuning on consecutive clips from a shot, the team puts the clean version of the preceding clip’s last frame there half the time. Otherwise it leaves the degraded observation. At inference the reference comes from the model’s own restoration, which makes the quality of a previous decision consequential.</p>
+<p>The temporal block omits explicit embeddings of position in time. An older reference can therefore join a short sequence without requiring a fixed arrangement of temporal positions. Memory and computation still limit the window.</p>
+<p>The authors saw residual flicker chiefly under large motion. They suspect that filtering blurry footage also removed much of the fast movement responsible for blur. They added sharp examples with substantial motion and sampled frames farther apart to increase the displacement the model encountered.</p>
 </section>
 <section id="anchors" class="essay-section">
-<h2>Temporal-pyramid inference across windows</h2>
-<p>Ordinary overlapping-window inference passes restored frames from one window to the next. That improves local continuity, but creates a long dependency chain: a slight color or texture error can be copied and amplified through later windows. LPM adds a reference that does not move with the current window.</p>
-<p>Temporal-pyramid inference first detects shots and jointly restores a sparse sequence of shot-level keyframes. Within each shot, a window receives both its fixed shot anchor and its already-restored local overlap. The fixed reference supplies a longer-range appearance constraint; the overlap supplies nearby continuity. For very long shots, intermediate anchors are restored recursively before the finer intervals are processed.</p>
-<p>Imagine a static wall visible throughout a long camera take. The previous window helps match the wall at the immediate boundary, while the fixed anchor gives later windows a common reference for its texture and tone. This illustrates the intended mechanism, not a measured example from the benchmark. The method shortens the effective path through which errors propagate; it does not prove that drift is impossible for arbitrary content or duration.</p>
-<figure class="paper-figure"><button class="figure-open" data-image="../../images/source/lpm-2.webp" data-caption="Figure 5: blue references provide longer-range anchors and red references carry local continuity. The hierarchy avoids relying solely on the immediately preceding window." type="button" aria-label="Enlarge figure: Sparse anchor frames are restored first, then combined with overlapping restored frames to guide successive windows."><img src="../../images/source/lpm-2.webp" alt="Sparse anchor frames are restored first, then combined with overlapping restored frames to guide successive windows." loading="lazy"></button><figcaption>Figure 5: blue references provide longer-range anchors and red references carry local continuity. The hierarchy avoids relying solely on the immediately preceding window.<span class="figure-source">Source: <a href="https://arxiv.org/abs/2607.13460v2" target="_blank" rel="noopener noreferrer">LPM v2, Figure 5 <span class="arrow-icon" aria-hidden="true"></span></a></span></figcaption></figure>
+<h2>How frame 1 reaches frame 8</h2>
+<p>In Figure 5 the blue frames 1, 11, 21 and 31 undergo restoration together. The regular spacing illustrates the procedure. In the described system a cut detector locates shots, and their opening frames supply the anchors.</p>
+<p>The lower row shows what happens between anchors. Restored frame 1 helps with frames 2 through 4. The next window gets both frame 1 and the newly restored frame 4. When the window advances again, frame 7 takes over from frame 4 while frame 1 remains. Both references carry a one in the mask.</p>
+<p>With overlap alone, information from frame 1 must survive the restorations of frames 4 and 7 to influence frame 8. Here frame 8 can consult frame 1 directly. For unusually long shots the team applies the procedure recursively to create intermediate anchors.</p>
+<p>That shortcut gives an error in the opening frame unusual reach too. A wrong shade of green could remain impressively consistent. Measuring agreement across time would answer only part of the restoration question.</p>
+<figure class="paper-figure"><button class="figure-open" data-image="../../images/source/lpm-2.webp" data-caption="Figure 5. In the lower row, blue frame 1′ stays in place as the red overlap advances from 4′ to 7′. Each window can consult the original shot anchor even after its immediate neighbor has changed." type="button" aria-label="Enlarge figure: Sparse anchor frames are restored first, then combined with overlapping restored frames to guide successive windows."><img src="../../images/source/lpm-2.webp" alt="Sparse anchor frames are restored first, then combined with overlapping restored frames to guide successive windows." loading="lazy"></button><figcaption>Figure 5. In the lower row, blue frame 1′ stays in place as the red overlap advances from 4′ to 7′. Each window can consult the original shot anchor even after its immediate neighbor has changed.<span class="figure-source">Source: <a href="https://arxiv.org/abs/2607.13460v2" target="_blank" rel="noopener noreferrer">LPM v2, Figure 5 <span class="arrow-icon" aria-hidden="true"></span></a></span></figcaption></figure>
 </section>
 <section id="speed" class="essay-section">
-<h2>One-step distillation and deployment acceleration</h2>
-<p>The report distills a 25-step rectified-flow teacher into a one-step student using a consistency-model approach. A three-stage training sequence begins with consistency distillation, adds realism-oriented enhancement near the clean-image end of the trajectory, and finishes with fidelity refinement. The motivation is that a single step must reconcile removing degradation with generating detail, which can otherwise produce blurred high-frequency structure.</p>
-<p>Distillation produces a reported 12.4× cumulative end-to-end speedup. FP8 transformer quantization, INT8 autoencoder quantization, tiled autoencoder inference, and a TensorRT-LLM deployment pipeline bring the cumulative figure to 39.5× relative to the original 25-step system. These are pipeline-relative measurements, not an absolute frames-per-second specification or a promise for arbitrary hardware.</p>
-<p>The quoted PSNR above 43 dB and SSIM above 0.99 compare accelerated output with the unaccelerated model. They should not be confused with reconstruction quality against a clean ground-truth video. The report also offers an optional two-step configuration when preserving fine detail matters more than the lowest latency.</p>
+<h2>The cost of revisiting the scene</h2>
+<p>The team trained a student to approximate a 25-step rectified-flow teacher in one sampling step. A training phase concentrated on the near-clean portion of the path to recover fine detail, followed by fidelity refinement.</p>
+<p>Distillation delivered a reported 12.4× pipeline speedup. Lower-precision computation, tiled autoencoder inference and TensorRT-LLM brought the cumulative figure to 39.5×. PSNR above 43 dB measures agreement with the unaccelerated model. Both could reproduce the same mistaken letter.</p>
+<p>The team says processed videos accounted for about 45% of Kuaishou viewing time. Against its in-house codec at comparable perceptual quality, the abstract reports a 20% bitrate reduction, while the introduction and conclusion say more than 20%. Those figures describe the integrated service.</p>
 </section>
 <section id="evidence" class="essay-section">
-<h2>Restoration quality and measurement limits</h2>
-<p>On RealSR, LPM-Image reports 25.97 dB PSNR versus 26.35 for SeeSR, while its KVQ perceptual score is 3.98 versus 3.23. The example makes the perception–distortion trade-off concrete: a result can receive a better perceptual-quality score without having the smallest pixel error. On video benchmarks, the report compares LPM with SeedVR2, FlashVSR, and Vivid-VR using matched input content, output resolutions, and metric implementations.</p>
-<p>LPM-Video leads the reported Table 5 metrics across SPMCS, REDS, YouHQ, VideoLQ, and the 192-video internal LPM-Benchmark. On REDS it reaches 22.21 dB PSNR and 71.70 MUSIQ. On VideoLQ, where the table has no reference-based PSNR, it reaches 70.46 MUSIQ against 62.76 for FlashVSR. These results support improvements on the tested distributions, but frame-quality metrics alone are not direct measurements of every form of temporal stability.</p>
-<p>The authors identify weaker generalization to long-tail content and smaller gains on already high-quality inputs. An additional evaluation concern is that KVQ helps select training data and also measures results, making the other metrics and visual comparisons important checks. The public tables support the reported restoration-quality gains on the evaluated datasets. A dedicated temporal-consistency measure would provide more direct evidence for the anchor mechanism, and the production-scale coverage and bitrate figures remain author-reported.</p>
-<div class="results-table" tabindex="0" role="region" aria-label="Selected author-reported video results from Table 5."><table><caption>Selected author-reported video results from Table 5.</caption><thead><tr>
+<h2>A test for the trees</h2>
+<p>Table 5 of the revised LPM report (arXiv v2) compares restorers on the same content at matching output resolutions with common metric implementations. On REDS, LPM-Video exceeded FlashVSR by 1.45 dB in clean-reference PSNR and 2.73 points in MUSIQ, a perceptual estimate made from the output alone. On VideoLQ the MUSIQ lead grew to 7.70 points. The table gives no reference PSNR there.</p>
+<p>A cleaner test of the opening frame would give the same restorer only the moving overlap, then compare both versions against clean footage as the shot gets longer. The report provides neither that comparison nor a separate drift measure. The full system scores well on these videos. To find out what the anchor contributes, keep watching the same tree.</p>
+<div class="results-table" tabindex="0" role="region" aria-label="LPM-Video and FlashVSR on two public video restoration benchmarks, as reported in LPM v2, Table 5."><table><caption>LPM-Video and FlashVSR on two public video restoration benchmarks, as reported in LPM v2, Table 5.</caption><thead><tr>
 <th scope="col">Dataset</th>
 <th scope="col">Method</th>
-<th scope="col">PSNR</th>
-<th scope="col">MUSIQ</th>
+<th scope="col">PSNR ↑</th>
+<th scope="col">MUSIQ ↑</th>
 </tr></thead><tbody>
 <tr>
 <th scope="row">REDS</th>
@@ -79,21 +80,21 @@
 <tr>
 <th scope="row">VideoLQ</th>
 <td>FlashVSR</td>
-<td>Not available</td>
+<td>—</td>
 <td>62.76</td>
 </tr>
 <tr>
 <th scope="row">VideoLQ</th>
 <td>LPM-Video</td>
-<td>Not available</td>
+<td>—</td>
 <td>70.46</td>
 </tr>
 </tbody></table></div>
-<p class="table-note">LPM v2, Table 5. VideoLQ uses no-reference quality assessment; these scores do not directly measure temporal flicker. Table 5 gives aggregate point estimates without uncertainty intervals or a dedicated temporal-consistency metric.</p>
+<p class="table-note">A dash indicates that Table 5 reports no PSNR for VideoLQ. MUSIQ requires no clean reference. The table gives aggregate scores without uncertainty intervals or a separate measure of temporal drift.</p>
 </section>
-<section class="paper-details" id="citation"><p class="eyebrow">Original publication</p><h2>LPM: Industrial-Scale Generative Video Restoration</h2><p class="paper-authors">Bichuan Zhu, Fulin Li, Jiachao Gong, Jinhua Hao, Kai Zhao, Kun Yuan, Pengcheng Xu, Qiang Wang, Qiao Mo, Yanlong Yuan, Yizhen Shao, Yuxiao Hu, Zixi Tuo, Ming Sun, Chao Zhou, Bin Chen, Bin Yu</p><p>Technical report 2026</p>
+<section class="paper-details" id="citation"><p class="eyebrow">Original publication</p><h2>LPM: Industrial-Scale Generative Video Restoration</h2><p class="paper-authors">Bichuan Zhu, Fulin Li, Jiachao Gong, Jinhua Hao, Kai Zhao, Kun Yuan, Pengcheng Xu, Qiang Wang, Qiao Mo, Yanlong Yuan, Yizhen Shao, Yuxiao Hu, Zixi Tuo, Ming Sun, Chao Zhou, Bin Chen, Bin Yu, Bin Wang</p><p>Technical report 2026</p>
 <div class="article-actions">
-<a href="https://arxiv.org/abs/2607.13460" target="_blank" rel="noopener noreferrer">Read the original paper <span class="arrow-icon" aria-hidden="true"></span></a>
+<a href="https://arxiv.org/abs/2607.13460v2" target="_blank" rel="noopener noreferrer">Read the original paper <span class="arrow-icon" aria-hidden="true"></span></a>
 </div>
 <details class="citation"><summary>BibTeX citation</summary><button type="button" class="copy-citation">Copy citation</button><pre>@misc{zhu2026lpmindustrialscalegenerativevideo,
   title = {LPM: Industrial-Scale Generative Video Restoration},
@@ -113,17 +114,18 @@
     and Ming Sun
     and Chao Zhou
     and Bin Chen
-    and Bin Yu},
+    and Bin Yu
+    and Bin Wang},
   year = {2026},
-  eprint = {2607.13460},
+  eprint = {2607.13460v2},
   archivePrefix = {arXiv},
   primaryClass = {cs.CV},
-  url = {https://arxiv.org/abs/2607.13460}
+  url = {https://arxiv.org/abs/2607.13460v2}
 }
 </pre><span class="copy-status" role="status"></span></details>
 <p class="date-provenance">Report Jul 15, 2026 · <a href="https://arxiv.org/abs/2607.13460" target="_blank" rel="noopener noreferrer">Date source</a></p>
 <h3>Sources & reading</h3><ol class="references">
-<li><a href="https://arxiv.org/abs/2607.13460v2" target="_blank" rel="noopener noreferrer">Read the paper <span class="arrow-icon" aria-hidden="true"></span></a></li>
+<li><a href="https://arxiv.org/abs/2607.13460v2" target="_blank" rel="noopener noreferrer">Technical report, arXiv 2607.13460v2 <span class="arrow-icon" aria-hidden="true"></span></a></li>
 </ol><p class="editorial-note">Results are quoted from the cited sources and have not been independently reproduced for this note.</p></section></article></div>
 <section class="related"><div class="collection-heading"><h2>Continue reading</h2><a href="../../">All research <span class="arrow-icon" aria-hidden="true"></span></a></div><div class="related-grid">
 <a href="../../articles/color/"><div class="related-cover"><img src="../../images/covers-index-2026/color-thumb.webp" width="640" height="640" alt="" loading="lazy" decoding="async"></div><h3>ASASR: frequency-aware preference learning for faithful super-resolution</h3><span class="card-meta">ICML 2026</span></a>

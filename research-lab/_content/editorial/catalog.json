@@ -23,7 +23,11 @@
     "links": [],
     "year": 2026,
     "venue": "EMNLP 2026 Findings",
-    "article": "articles/mmg2skill/"
+    "article": "articles/mmg2skill/",
+    "paperCitation": {
+      "display": "Findings of the Association for Computational Linguistics: EMNLP 2026, October 2026, pp. 10962–10992.",
+      "label": "Read the published paper"
+    }
   },
   {
     "title": "WebCompass: Towards Multimodal Web Coding Evaluation for Code Language Models",
@@ -253,7 +257,12 @@
       "Physics & Fluid Dynamics"
     ],
     "image": "vortex-bursting",
-    "article": "articles/vortex-bursting/"
+    "article": "articles/vortex-bursting/",
+    "paperCitation": {
+      "display": "Journal of Fluid Mechanics, volume 1047, A34. Published online 25 November 2026.",
+      "label": "Read the published paper",
+      "url": "https://www.cambridge.org/core/journals/journal-of-fluid-mechanics/article/abs/vortex-bursting-in-twisted-magnetic-flux-tubes-with-opposite-chiralities/B28CC852A6FDEFB83B2BF73BB331B582"
+    }
   },
   {
     "title": "Effects of magnetic–vortical interactions on magnetic splitting",
@@ -361,8 +370,8 @@
   {
     "image": "lpm",
     "title": "LPM: Industrial-Scale Generative Video Restoration",
-    "authors": "Bichuan Zhu, Fulin Li, Jiachao Gong, Jinhua Hao, Kai Zhao, Kun Yuan, Pengcheng Xu, Qiang Wang, Qiao Mo, Yanlong Yuan, Yizhen Shao, Yuxiao Hu, Zixi Tuo, Ming Sun, Chao Zhou, Bin Chen, Bin Yu",
-    "url": "https://arxiv.org/abs/2607.13460",
+    "authors": "Bichuan Zhu, Fulin Li, Jiachao Gong, Jinhua Hao, Kai Zhao, Kun Yuan, Pengcheng Xu, Qiang Wang, Qiao Mo, Yanlong Yuan, Yizhen Shao, Yuxiao Hu, Zixi Tuo, Ming Sun, Chao Zhou, Bin Chen, Bin Yu, Bin Wang",
+    "url": "https://arxiv.org/abs/2607.13460v2",
     "cats": [
       "Generative AI"
     ],

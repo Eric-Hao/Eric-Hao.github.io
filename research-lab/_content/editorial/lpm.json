@@ -1,46 +1,46 @@
 {
   "key": "lpm",
   "title": "Introducing LPM",
-  "standfirst": "LPM combines an image restoration prior, temporal anchors, and a shortened sampling pipeline to address the constraints of large-scale video enhancement.",
-  "thesis": "Long-video restoration is a joint fidelity, temporal-consistency, and serving-cost problem; LPM addresses each with a different layer of the system.",
+  "standfirst": "A video can pass inspection at every clip boundary and still change colour over a long shot. LPM keeps the opening frame available long after the first clip leaves memory.",
+  "thesis": "Pairing a fixed shot reference with a moving overlap shortens the path by which distant frames can share detail, though the reported quality scores leave the effect on drift unresolved.",
   "source": {
-    "label": "Original research paper",
+    "label": "Technical report, arXiv 2607.13460v2",
     "url": "https://arxiv.org/abs/2607.13460v2",
-    "kind": "paper"
+    "kind": "technical-report"
   },
   "sections": [
     {
       "id": "constraint",
-      "title": "Fidelity, temporal consistency, and processing cost",
+      "title": "A shot can change without a visible seam",
       "paragraphs": [
-        "The LPM report first appeared on July 15, 2026, introducing a system for large-scale image and video enhancement. This article follows the revised report from November 6, 2026; the revision date is distinct from the report’s first publication.",
-        "A restoration model can improve every frame in isolation and still produce an unpleasant video. Fabric texture may shift between frames, foliage may shimmer, and a face may change subtly when processing crosses a clip boundary. Generating plausible detail is only one requirement. The detail must remain consistent over time and faithful to the degraded observation, at a cost that permits processing large volumes of video.",
-        "The LPM report treats these constraints as a system problem. It first trains an image restoration model, extends it with temporal processing, connects short inference windows through restored reference frames, and compresses a multi-step generation process for deployment. This article follows the November 2026 v2 source, whose architecture and benchmark descriptions are more specific than the broad production claims in its introduction.",
-        "The authors report deployment at Kuaishou on videos accounting for approximately 45% of total viewing time, and around 20% bitrate reduction at comparable perceptual quality relative to an in-house codec. Those are operational claims made by the team, not quantities independently established by the public benchmark tables. Their relevance is the scale of the engineering constraint, rather than a substitute for restoration-quality evidence."
+        "Imagine checking a restored road shot by playing each join between processing windows. The car continues smoothly around the bend. Leaves beside the road pick up a barely perceptible change of colour at each join. Only when you put the opening and closing views side by side do you notice how much the trees have changed.",
+        "The nearly stationary trees make a particularly good place to look for errors. Each new clip inherits the last restoration as evidence about how the trees should look. A small mistake can acquire the authority of a reference simply by surviving the handoff.",
+        "The Large Processing Model team wanted distant frames to share evidence while keeping the amount of footage processed at once manageable. Its solution begins with a question that also arises in restoring a single photograph. When should the model trust what it already sees?"
       ],
       "intro": true
     },
     {
       "id": "spatial",
-      "title": "Learning an input-conditioned image prior",
+      "title": "An image that needs only half the work",
       "paragraphs": [
-        "LPM-Image operates in a compressed latent representation produced by a variational autoencoder. Its diffusion-transformer backbone is trained with rectified flow: the model learns a velocity field connecting noise to a high-quality image representation. The low-quality image is encoded too, aligned spatially, and concatenated with the noisy latent along the channel dimension. This supplies a local correspondence to the observation without a separate conditioning branch.",
-        "The training curriculum first establishes broad restoration capability, then shifts toward higher-quality outputs, then explicitly refines fidelity. The report describes billion-scale image pre-training and a high-quality fine-tuning subset of approximately 48,000 images. Data filtering considers quality, texture richness, resolution, semantic balance, and near-duplicates. AI-generated images are excluded to reduce bias toward synthetic texture statistics.",
-        "A final refinement stage addresses a distinctive risk of generative restoration: changing information that was already correct. In annotated text and fine-texture regions, the pipeline sometimes leaves the high-quality content undegraded while degrading the rest of the image. The model must therefore learn an identity mapping in those regions. This is a practical way to teach restraint, although it is not a guarantee that unfamiliar text or identity-sensitive detail will always be preserved."
+        "Suppose a sign has crisp lettering against a blurred background. Training exclusively on damaged letters would give a model plenty of experience reconstructing strokes and little incentive to recognize a letter that needs no intervention.",
+        "LPM-Image encodes the degraded photograph into a compact array of features. During training the team also encodes the clean target and mixes that representation with Gaussian noise along a straight path. The model learns the velocity along the path toward the clean image. Stacking the observed features alongside the noisy ones at corresponding locations lets it inspect the original strokes as it works.",
+        "After billion-scale pretraining and fine-tuning on roughly 48,000 selected images, the team sometimes exempts annotated text and fine textures from degradation. Inside those regions an exact copy earns the right answer. The surrounding scenery can still demand substantial reconstruction. A single training image now contains evidence for both decisions."
       ]
     },
     {
       "id": "temporal",
-      "title": "Factorized temporal attention and reference conditioning",
+      "title": "Which frame deserves extra trust?",
       "paragraphs": [
-        "LPM-Video inserts temporal blocks after the inherited spatial transformer blocks. Spatial attention operates within each frame; temporal attention operates across frames at each spatial-token location. This factorization avoids attending jointly over every space-time token and retains the frame-wise two-dimensional autoencoder. The model can exchange information across frames while preserving the spatial restoration machinery learned on images.",
-        "Temporal attention has no explicit temporal positional embedding, a choice the paper calls NoPE. This removes a fixed positional-index range, but it does not make full-video attention free. Long inputs are still processed in clips because computation and memory remain finite. Variable-length support and an economical strategy for arbitrary-duration videos are separate requirements.",
-        "Training also exposes the model to restored reference frames. A mask marks which conditioning frame is a high-quality anchor rather than a degraded observation. During the relevant fine-tuning stage, an anchor condition is replaced with its high-quality counterpart with 50% probability. The remaining cases retain the low-quality condition, reducing dependence on an ideal reference. Mixed image-and-video training helps preserve spatial detail while temporal objectives encourage consistency."
+        "The central pair of blocks in Figure 3 alternates attention across locations within a frame with attention across frames at each spatial location. The mask on the left adds an important distinction. An all-zero row presents ordinary observations. A one in the first position tells the model that a reference occupies that slot.",
+        "During fine-tuning on consecutive clips from a shot, the team puts the clean version of the preceding clip’s last frame there half the time. Otherwise it leaves the degraded observation. At inference the reference comes from the model’s own restoration, which makes the quality of a previous decision consequential.",
+        "The temporal block omits explicit embeddings of position in time. An older reference can therefore join a short sequence without requiring a fixed arrangement of temporal positions. Memory and computation still limit the window.",
+        "The authors saw residual flicker chiefly under large motion. They suspect that filtering blurry footage also removed much of the fast movement responsible for blur. They added sharp examples with substantial motion and sampled frames farther apart to increase the displacement the model encountered."
       ],
       "figure": {
         "src": "images/source/lpm-1.webp",
         "alt": "LPM-Video alternates spatial and temporal processing and uses a mask to distinguish restored reference frames.",
-        "caption": "Figure 3: factorized temporal blocks extend the image backbone. Mask-guided conditioning prepares the model to use high-quality references during clip-wise inference.",
+        "caption": "Figure 3. Compare the all-zero mask with the row beginning in one. The first position can hold a clean reference during training. The alternating spatial and temporal blocks then let that reference inform other frames.",
         "sourceLabel": "LPM v2, Figure 3",
         "sourceUrl": "https://arxiv.org/abs/2607.13460v2"
       },
@@ -48,44 +48,44 @@
     },
     {
       "id": "anchors",
-      "title": "Temporal-pyramid inference across windows",
+      "title": "How frame 1 reaches frame 8",
       "paragraphs": [
-        "Ordinary overlapping-window inference passes restored frames from one window to the next. That improves local continuity, but creates a long dependency chain: a slight color or texture error can be copied and amplified through later windows. LPM adds a reference that does not move with the current window.",
-        "Temporal-pyramid inference first detects shots and jointly restores a sparse sequence of shot-level keyframes. Within each shot, a window receives both its fixed shot anchor and its already-restored local overlap. The fixed reference supplies a longer-range appearance constraint; the overlap supplies nearby continuity. For very long shots, intermediate anchors are restored recursively before the finer intervals are processed.",
-        "Imagine a static wall visible throughout a long camera take. The previous window helps match the wall at the immediate boundary, while the fixed anchor gives later windows a common reference for its texture and tone. This illustrates the intended mechanism, not a measured example from the benchmark. The method shortens the effective path through which errors propagate; it does not prove that drift is impossible for arbitrary content or duration."
+        "In Figure 5 the blue frames 1, 11, 21 and 31 undergo restoration together. The regular spacing illustrates the procedure. In the described system a cut detector locates shots, and their opening frames supply the anchors.",
+        "The lower row shows what happens between anchors. Restored frame 1 helps with frames 2 through 4. The next window gets both frame 1 and the newly restored frame 4. When the window advances again, frame 7 takes over from frame 4 while frame 1 remains. Both references carry a one in the mask.",
+        "With overlap alone, information from frame 1 must survive the restorations of frames 4 and 7 to influence frame 8. Here frame 8 can consult frame 1 directly. For unusually long shots the team applies the procedure recursively to create intermediate anchors.",
+        "That shortcut gives an error in the opening frame unusual reach too. A wrong shade of green could remain impressively consistent. Measuring agreement across time would answer only part of the restoration question."
       ],
       "figure": {
         "src": "images/source/lpm-2.webp",
         "alt": "Sparse anchor frames are restored first, then combined with overlapping restored frames to guide successive windows.",
-        "caption": "Figure 5: blue references provide longer-range anchors and red references carry local continuity. The hierarchy avoids relying solely on the immediately preceding window.",
+        "caption": "Figure 5. In the lower row, blue frame 1′ stays in place as the red overlap advances from 4′ to 7′. Each window can consult the original shot anchor even after its immediate neighbor has changed.",
         "sourceLabel": "LPM v2, Figure 5",
         "sourceUrl": "https://arxiv.org/abs/2607.13460v2"
       }
     },
     {
       "id": "speed",
-      "title": "One-step distillation and deployment acceleration",
+      "title": "The cost of revisiting the scene",
       "paragraphs": [
-        "The report distills a 25-step rectified-flow teacher into a one-step student using a consistency-model approach. A three-stage training sequence begins with consistency distillation, adds realism-oriented enhancement near the clean-image end of the trajectory, and finishes with fidelity refinement. The motivation is that a single step must reconcile removing degradation with generating detail, which can otherwise produce blurred high-frequency structure.",
-        "Distillation produces a reported 12.4× cumulative end-to-end speedup. FP8 transformer quantization, INT8 autoencoder quantization, tiled autoencoder inference, and a TensorRT-LLM deployment pipeline bring the cumulative figure to 39.5× relative to the original 25-step system. These are pipeline-relative measurements, not an absolute frames-per-second specification or a promise for arbitrary hardware.",
-        "The quoted PSNR above 43 dB and SSIM above 0.99 compare accelerated output with the unaccelerated model. They should not be confused with reconstruction quality against a clean ground-truth video. The report also offers an optional two-step configuration when preserving fine detail matters more than the lowest latency."
+        "The team trained a student to approximate a 25-step rectified-flow teacher in one sampling step. A training phase concentrated on the near-clean portion of the path to recover fine detail, followed by fidelity refinement.",
+        "Distillation delivered a reported 12.4× pipeline speedup. Lower-precision computation, tiled autoencoder inference and TensorRT-LLM brought the cumulative figure to 39.5×. PSNR above 43 dB measures agreement with the unaccelerated model. Both could reproduce the same mistaken letter.",
+        "The team says processed videos accounted for about 45% of Kuaishou viewing time. Against its in-house codec at comparable perceptual quality, the abstract reports a 20% bitrate reduction, while the introduction and conclusion say more than 20%. Those figures describe the integrated service."
       ]
     },
     {
       "id": "evidence",
-      "title": "Restoration quality and measurement limits",
+      "title": "A test for the trees",
       "paragraphs": [
-        "On RealSR, LPM-Image reports 25.97 dB PSNR versus 26.35 for SeeSR, while its KVQ perceptual score is 3.98 versus 3.23. The example makes the perception–distortion trade-off concrete: a result can receive a better perceptual-quality score without having the smallest pixel error. On video benchmarks, the report compares LPM with SeedVR2, FlashVSR, and Vivid-VR using matched input content, output resolutions, and metric implementations.",
-        "LPM-Video leads the reported Table 5 metrics across SPMCS, REDS, YouHQ, VideoLQ, and the 192-video internal LPM-Benchmark. On REDS it reaches 22.21 dB PSNR and 71.70 MUSIQ. On VideoLQ, where the table has no reference-based PSNR, it reaches 70.46 MUSIQ against 62.76 for FlashVSR. These results support improvements on the tested distributions, but frame-quality metrics alone are not direct measurements of every form of temporal stability.",
-        "The authors identify weaker generalization to long-tail content and smaller gains on already high-quality inputs. An additional evaluation concern is that KVQ helps select training data and also measures results, making the other metrics and visual comparisons important checks. The public tables support the reported restoration-quality gains on the evaluated datasets. A dedicated temporal-consistency measure would provide more direct evidence for the anchor mechanism, and the production-scale coverage and bitrate figures remain author-reported."
+        "Table 5 of the revised LPM report (arXiv v2) compares restorers on the same content at matching output resolutions with common metric implementations. On REDS, LPM-Video exceeded FlashVSR by 1.45 dB in clean-reference PSNR and 2.73 points in MUSIQ, a perceptual estimate made from the output alone. On VideoLQ the MUSIQ lead grew to 7.70 points. The table gives no reference PSNR there.",
+        "A cleaner test of the opening frame would give the same restorer only the moving overlap, then compare both versions against clean footage as the shot gets longer. The report provides neither that comparison nor a separate drift measure. The full system scores well on these videos. To find out what the anchor contributes, keep watching the same tree."
       ],
       "table": {
-        "caption": "Selected author-reported video results from Table 5.",
+        "caption": "LPM-Video and FlashVSR on two public video restoration benchmarks, as reported in LPM v2, Table 5.",
         "headers": [
           "Dataset",
           "Method",
-          "PSNR",
-          "MUSIQ"
+          "PSNR ↑",
+          "MUSIQ ↑"
         ],
         "rows": [
           [
@@ -103,67 +103,129 @@
           [
             "VideoLQ",
             "FlashVSR",
-            "Not available",
+            "—",
             "62.76"
           ],
           [
             "VideoLQ",
             "LPM-Video",
-            "Not available",
+            "—",
             "70.46"
           ]
         ],
-        "note": "LPM v2, Table 5. VideoLQ uses no-reference quality assessment; these scores do not directly measure temporal flicker. Table 5 gives aggregate point estimates without uncertainty intervals or a dedicated temporal-consistency metric."
+        "note": "A dash indicates that Table 5 reports no PSNR for VideoLQ. MUSIQ requires no clean reference. The table gives aggregate scores without uncertainty intervals or a separate measure of temporal drift."
       }
     }
   ],
   "references": [
     {
-      "label": "Read the paper",
+      "label": "Technical report, arXiv 2607.13460v2",
       "url": "https://arxiv.org/abs/2607.13460v2"
     }
   ],
   "evidence": [
     {
-      "claim": "Source version is arXiv v2 dated 6 November 2026; report cover retains October 1, 2025",
-      "location": "PDF p.1 version stamp and cover",
-      "source": "https://arxiv.org/abs/2607.13460v2"
+      "claim": "The report is arXiv v2 dated 6 November 2026. The cover separately carries 1 October 2025.",
+      "location": "PDF p. 1, arXiv version stamp and cover date.",
+      "source": "https://arxiv.org/pdf/2607.13460v2"
     },
     {
-      "claim": "45% viewing time and approximately 20% bitrate reduction are deployment claims",
-      "location": "Abstract, p.1; Conclusion, p.14",
-      "source": "https://arxiv.org/abs/2607.13460v2"
+      "claim": "Sliding windows that rely on restored overlap can propagate reconstruction errors. The authors identify low-motion and static regions as particularly revealing of color and texture drift.",
+      "location": "§2.4, p. 10, Limitations of Sliding-Window Inference, equation (3).",
+      "source": "https://arxiv.org/pdf/2607.13460v2"
     },
     {
-      "claim": "Conditional flow and high-quality subset of approximately 48,000 images",
-      "location": "§2.2, pp.5–7",
-      "source": "https://arxiv.org/abs/2607.13460v2"
+      "claim": "LPM-Image encodes degraded and clean images, mixes the clean latent with Gaussian noise along a linear path and predicts velocity conditioned on the spatially aligned degraded latent through channel concatenation.",
+      "location": "§2.2.1, pp. 5–6, Diffusion-Based Image Restoration, equation (1) and following conditioning discussion.",
+      "source": "https://arxiv.org/pdf/2607.13460v2"
     },
     {
-      "claim": "Factorized attention, NoPE and 50% reference conditioning",
-      "location": "§2.3, pp.7–9",
-      "source": "https://arxiv.org/abs/2607.13460v2"
+      "claim": "Image restoration pretraining uses a billion-scale corpus. High-quality fine-tuning uses approximately 48,000 images.",
+      "location": "§2.2.2, p. 6, Large-Scale Pre-Training and High-Quality Fine-Tuning.",
+      "source": "https://arxiv.org/pdf/2607.13460v2"
     },
     {
-      "claim": "Temporal-pyramid anchors and recursive processing",
-      "location": "§2.4, pp.10–11; Figure 5",
-      "source": "https://arxiv.org/abs/2607.13460v2"
+      "claim": "Annotated text and fine-texture regions can bypass degradation, making the desired output identical to the input within those regions.",
+      "location": "§2.2.2, p. 7, Fidelity Refinement, equation (2).",
+      "source": "https://arxiv.org/pdf/2607.13460v2"
     },
     {
-      "claim": "12.4× and 39.5× cumulative acceleration; similarity is to unaccelerated model",
-      "location": "§2.5, pp.11–13; Table 2",
-      "source": "https://arxiv.org/abs/2607.13460v2"
+      "claim": "Each spatial DiT block is followed by temporal attention across frames at each spatial-token location. The model omits explicit temporal positional embeddings and still processes long videos in clips because of resource limits.",
+      "location": "§2.3.1, pp. 7–8, Factorized Spatiotemporal Modeling and Position-Free Temporal Attention, Figure 3 on p. 7.",
+      "source": "https://arxiv.org/pdf/2607.13460v2"
     },
     {
-      "claim": "Image perception–distortion comparison and video metrics",
-      "location": "Tables 3 and 5, pp.13,15",
-      "source": "https://arxiv.org/abs/2607.13460v2"
+      "claim": "Figure 3 shows two 50% branches with masks 0 0 0 0 0 and 1 0 0 0 0. Fine-tuning uses consecutive clips from the same shot and substitutes the clean reference with probability 50%. Inference reuses the preceding clip’s restored last frame.",
+      "location": "Figure 3, p. 7, left conditioning paths and central block pair. §2.3.1, p. 8, Mask-Guided Cross-Clip Conditioning. §2.3.2, p. 9, High-Quality Fine-Tuning.",
+      "source": "https://arxiv.org/pdf/2607.13460v2"
     },
     {
-      "claim": "Long-tail and high-quality-input limitations",
-      "location": "§4, p.14",
+      "claim": "The authors observed residual flicker predominantly under large motion, attributed it to quality filtering that removes motion-blurred clips, and added sharp large-motion footage and temporal subsampling.",
+      "location": "§2.3.2, p. 9, Large-Motion Adaptation.",
+      "source": "https://arxiv.org/pdf/2607.13460v2"
+    },
+    {
+      "claim": "Figure 5 jointly processes frames 1, 11, 21 and 31. Its lower windows use 1′ with frames 2–4, then 1′ and 4′ with frames 5–7, then 1′ and 7′ with frames 8–10. Both blue and red references have mask value 1.",
+      "location": "Figure 5, p. 11, upper anchor sequence and first three lower input, mask and output groups.",
+      "source": "https://arxiv.org/pdf/2607.13460v2"
+    },
+    {
+      "claim": "The algorithm detects shots, jointly restores their first frames, combines a fixed shot anchor with restored local overlap and recursively introduces intermediate anchors for long shots. The overlap-only comparison is described mathematically.",
+      "location": "§2.4, pp. 10–11, equations (3), (4) and (5), Recursive Extension to Arbitrary-Length Videos and Figure 5.",
+      "source": "https://arxiv.org/pdf/2607.13460v2"
+    },
+    {
+      "claim": "The team distills a 25-step rectified-flow teacher into a one-step student. Three-stage training adds a near-clean detail phase between initial consistency distillation and fidelity refinement.",
+      "location": "§2.5.1, pp. 11–12, Training-Aware Acceleration, Figure 6 and Three-Stage Truncated CM Training.",
+      "source": "https://arxiv.org/pdf/2607.13460v2"
+    },
+    {
+      "claim": "Cumulative end-to-end speedups relative to the 25-step pipeline are 12.4× after training-aware acceleration and 39.5× after additional optimizations. These include FP8 transformer computation, INT8 autoencoder computation, tiled autoencoder inference and TensorRT-LLM. PSNR above 43 dB compares with the unaccelerated model.",
+      "location": "§2.5.2, p. 12, Training-Free Acceleration and closing paragraph. Table 2, p. 13, both rows.",
+      "source": "https://arxiv.org/pdf/2607.13460v2"
+    },
+    {
+      "claim": "The team reports approximately 45% of total viewing time on Kuaishou for processed videos. The abstract gives 20% bitrate reduction against the in-house codec at comparable perceptual quality, while the introduction and conclusion say more than 20%.",
+      "location": "Abstract, p. 1. §1, p. 2, deployment discussion and final contribution. §4, p. 14, production paragraph.",
+      "source": "https://arxiv.org/pdf/2607.13460v2"
+    },
+    {
+      "claim": "REDS and VideoLQ are public video benchmarks. Evaluations match input content, output resolutions and metric implementations. PSNR uses a clean target and MUSIQ is a no-reference perceptual metric. Both metrics favor higher scores.",
+      "location": "§3.1, p. 13, Benchmarks and Metrics. Table 5, p. 15, metric headers.",
+      "source": "https://arxiv.org/pdf/2607.13460v2"
+    },
+    {
+      "claim": "REDS results are 20.76 dB PSNR and 68.97 MUSIQ for FlashVSR versus 22.21 dB and 71.70 for LPM-Video. Differences from the displayed scores are 1.45 dB and 2.73 points.",
+      "location": "Table 5, p. 15, REDS block, FlashVSR and LPM-Video rows.",
+      "source": "https://arxiv.org/pdf/2607.13460v2"
+    },
+    {
+      "claim": "VideoLQ MUSIQ is 61.83 for SeedVR2, 62.76 for FlashVSR, 58.72 for Vivid-VR and 70.46 for LPM-Video. The difference from the highest competing score is 7.70 points. All VideoLQ PSNR entries are dashes.",
+      "location": "Table 5, p. 15, VideoLQ block, all four rows. §3.2, pp. 13–14, VideoLQ comparison.",
+      "source": "https://arxiv.org/pdf/2607.13460v2"
+    },
+    {
+      "claim": "On RealSR, SeeSR records 26.35 dB PSNR and 62.81 MUSIQ. LPM-Image records 25.97 dB and 64.68, reversing the ranking between metrics.",
+      "location": "Table 3, p. 13, RealSR block, SeeSR and LPM-Image rows.",
+      "source": "https://arxiv.org/pdf/2607.13460v2"
+    },
+    {
+      "claim": "The video comparison reports aggregate PSNR, MUSIQ, CLIP-IQA and KVQ without uncertainty intervals, an explicit drift metric or a matched LPM-Video variant using only local overlap. The proposed anchor-removal experiment is an inference from the architectural comparison.",
+      "location": "§2.4, p. 10, equations (3) and (5). §3.1–3.2, pp. 13–14. Table 5, p. 15, columns and method rows.",
+      "source": "https://arxiv.org/pdf/2607.13460v2"
+    },
+    {
+      "claim": "The first submission was 15 July 2026. The 6 November revision lists Bin Wang after Bin Yu.",
+      "location": "Authors and submission history, v1 and v2. See also the LPM Team byline in the report.",
       "source": "https://arxiv.org/abs/2607.13460v2"
     }
   ],
-  "status": "complete"
+  "status": "complete",
+  "schematic": {
+    "src": "images/explainers/lpm-editorial-plate.webp",
+    "alt": "Three drawn exposures of a coastal road show the same car moving through the bend while landmarks stay fixed.",
+    "caption": "AI-generated editorial illustration. The opening view can stay fixed as a shot reference even while the car changes position. The most recent restored frame moves with the shot. These illustrated exposures explain the distinction; they are not frames returned by LPM.",
+    "sourceLabel": "Original research source",
+    "sourceUrl": "https://arxiv.org/abs/2607.13460v2"
+  }
 }

@@ -1,8 +1,8 @@
 {
   "key": "xpsr",
   "title": "XPSR: scene and degradation prompts for diffusion super-resolution",
-  "standfirst": "XPSR gives a diffusion restorer two kinds of language guidance: a description of the scene and a diagnosis of its degradation.",
-  "thesis": "Richer language conditioning improves learned perceptual-quality scores, while the paper’s reference-based metrics expose a substantial fidelity trade-off.",
+  "standfirst": "Describe a blurred background as clear and a restorer may leave it soft. Describe a garment as knitted and it may add loops of yarn. Which advice makes the picture more faithful?",
+  "thesis": "With the trained restorer fixed, scene descriptions improve resemblance to the source while descriptions of damage tend to improve assessments made from the finished image alone.",
   "source": {
     "label": "XPSR: Cross-modal Priors for Diffusion-based Image Super-Resolution",
     "url": "https://www.ecva.net/papers/eccv_2024/papers_ECCV/papers/01755.pdf",
@@ -11,36 +11,37 @@
   "sections": [
     {
       "id": "ambiguity",
-      "title": "A blurry texture can have several explanations",
+      "title": "What a word can put into a photograph",
       "paragraphs": [
-        "A low-resolution photograph of red fabric might depict knitted wool or smooth nylon. Both explanations can fit the same blurry pixels, yet they imply very different high-resolution textures. A diffusion model can generate either convincingly. Super-resolution becomes difficult when the model must select the texture that belongs to this particular photograph rather than merely a plausible one.",
-        "XPSR approaches that ambiguity through language. The authors use a multimodal large language model to describe both scene content and image quality, then feed those descriptions into a controlled diffusion model. Their proposal is that object tags alone leave out useful information: relationships, material cues, spatial arrangement, and the kinds of corruption that need to be removed."
+        "The XPSR authors gave a restoration model the same low-resolution photograph of a red garment and changed the description from knitted clothing to nylon. A person enlarging the picture to inspect the fabric would care about precisely the detail that the words could sway. A convincing pattern of yarn could settle the question for a viewer even if the photograph never settled it for the model.",
+        "A different piece of advice can determine whether the model attempts to draw fine detail at all. In another demonstration the authors describe a blurred background as clear. The restoration leaves it blurry. When the description acknowledges the blur, the background comes out sharper.",
+        "These examples give a language model two jobs with different consequences. It can suggest what belongs in the scene and it can judge how much work the photograph needs. XPSR asks for those judgments separately, which gives the researchers a way to measure what each contributes when the other is already available."
       ],
       "intro": true
     },
     {
       "id": "two-descriptions",
-      "title": "LLaVA describes scene content and degradation",
+      "title": "What else is in a judgment of focus?",
       "paragraphs": [
-        "The first stage asks LLaVA for a descriptive summary of the image. A second instruction asks it to evaluate clarity, color, noise, and lighting. The resulting texts pass through a CLIP text encoder to produce separate high-level and low-level embeddings. High-level guidance might identify a white tower with trees around it. Low-level guidance might describe the same photograph as blurry and out of focus.",
-        "The distinction is more than terminology. A model told that the background is already clear may preserve blur that it should remove. Conversely, an erroneous diagnosis of corruption can encourage unnecessary changes. Figure 1 demonstrates that changing these prompts changes the reconstruction. These examples establish sensitivity to guidance; they do not establish that the language model always supplies the correct guidance.",
-        "The two descriptions are also imperfectly separated in practice. The examples contain judgments about composition and attractiveness alongside technical degradation. That is a useful reminder that natural-language diagnosis is a learned interpretation of the input, not a calibrated measurement of its blur kernel or noise distribution."
+        "The tower photograph at the upper left of Figure 2 illustrates how the advice is obtained. XPSR asks LLaVA for a summary of the scene. The answer identifies a white tower with a green roof, a cross and surrounding trees. A separate request asks about clarity, color, noise and lighting.",
+        "This time LLaVA describes a distant church steeple in poor focus. The reference to focus could help a restorer interpret a soft roof edge. The authors’ explanation for the earlier background example is that calling a region clear leads the generator to treat its existing definition as sufficient.",
+        "There is also a clue here about how to read the experiments. Even the quality assessment identifies the building and offers an interpretation of the viewing distance. Both answers come from the same small photograph. A second mention of a steeple gives the restorer more words about the subject without supplying independent confirmation of the cross."
       ]
     },
     {
       "id": "attention",
-      "title": "Attention fusion and clean-target supervision",
+      "title": "Letting the scene decide which advice to use",
       "paragraphs": [
-        "The restoration stage starts from Stable Diffusion and a trainable ControlNet initialized from its U-Net encoder. ControlNet reads the low-resolution image and supplies image-conditioned features to the generator. XPSR introduces Semantic-Fusion Attention to combine the two text embeddings with those features.",
-        "Two parallel attention branches first process scene and degradation information separately. A fusion attention then uses the scene-conditioned result as its query and the degradation-conditioned result as its keys and values. This arrangement is intended to avoid having the second prompt overwrite information introduced by the first, a risk the authors associate with serial attention.",
-        "The diagram makes another design choice visible: low-level descriptions enter the image-conditioning branch, while the main U-Net receives high-level text guidance. The authors argue that degradation information is chiefly relevant when interpreting the observed image. Additional conditional attention lets the U-Net incorporate the resulting image features.",
-        "Language guidance alone cannot prevent the image encoder from copying compression blocks or blur into its representation. XPSR therefore adds a Degradation-Free Constraint during training. At three encoder scales, projected image features are compared with downsampled clean target images using an absolute-error loss. A corresponding constraint compares latent features with clean target latents.",
-        "These auxiliary losses encourage the controller to preserve content while dropping degradation in both pixel and latent representations. They are added to the usual diffusion noise-prediction objective. At inference, the clean target is unavailable and these constraints disappear; only what the controller learned from them remains."
+        "Trace the pink and green paths from the lower left of Figure 2. CLIP encodes each answer separately. Both reach ControlNet, which begins as a trainable copy of the Stable Diffusion U-Net encoder. The pink scene description also reaches the denoising U-Net directly, giving it another route to influence the emerging picture.",
+        "In the enlarged attention box, both branches start from the same image features. One retrieves relevant parts of the scene description and the other consults the quality assessment. The scene branch then supplies queries to a further attention operation whose keys and values come from the quality branch. A feature describing part of the tower can select the information about image quality most relevant to it.",
+        "A simpler design feeds the result of scene attention straight into quality attention. The authors worry that this could overwrite information about the scene. In the parallel design both interpretations of the original image features remain available when the model combines them.",
+        "The dashed lines from the clean photograph address a separate risk. ControlNet could faithfully communicate the shape of the roof along with the blur the restorer ought to remove. During training, the researchers project intermediate features into color images and compare them with resized clean targets using absolute errors at three scales. They make corresponding comparisons at three scales in the diffusion model’s compressed representation.",
+        "Those penalties supplement the usual noise-prediction objective. The researchers freeze the pretrained Stable Diffusion weights and train ControlNet and the added attention that conveys its features into the U-Net. At inference the generator has to decide how much sharpening to apply without the clean target."
       ],
       "figure": {
         "src": "images/source/xpsr-1.webp",
         "alt": "XPSR architecture showing LLaVA descriptions, separate high- and low-level embeddings, semantic-fusion attention, and degradation-free supervision.",
-        "caption": "Figure 2 shows the two text streams entering parallel attention branches. The dashed degradation-free route comes from the training target; it is not an extra high-resolution input available at inference.",
+        "caption": "Figure 2. Trace the green quality description to ControlNet and the pink scene description to both ControlNet and the U-Net. The inset shows how scene features query the quality branch. The dashed route from the clean photograph supplies a training target, so the restorer can run without that photograph at inference.",
         "sourceLabel": "Original paper, Figure 2, p. 6",
         "sourceUrl": "https://www.ecva.net/papers/eccv_2024/papers_ECCV/papers/01755.pdf"
       },
@@ -48,19 +49,21 @@
     },
     {
       "id": "results",
-      "title": "Higher quality scores, lower reference fidelity",
+      "title": "Removing a description changes which score wins",
       "paragraphs": [
-        "Table 1 reports strong no-reference quality scores across DIV2K-Val, RealSR, and DRealSR. On RealSR, XPSR reaches MUSIQ 70.23 and MANIQA 0.6059, compared with 69.56 and 0.5370 for SeeSR. These models judge the apparent quality of an output without comparing every detail with the corresponding target. The gains support the authors’ argument that the outputs look convincing to learned quality assessors.",
-        "The same table tells a different story about fidelity. On RealSR, XPSR has PSNR 24.19 dB versus SeeSR’s 25.31 dB, and LPIPS 0.3517 versus 0.2993, where lower is better. DISTS and FID also favor SeeSR in that comparison. The result is not an across-the-board improvement, and the disagreement extends beyond pixel-wise metrics to reference-based perceptual measures.",
-        "The paper argues that reference metrics can penalize perceptually attractive reconstructions, illustrating the point with selected crops. That is a reasonable concern, but it does not make lower fidelity irrelevant. Without an independent human evaluation that separates realism from faithfulness, the safest reading is that XPSR changes the quality–fidelity balance rather than resolving it."
+        "Table 2 varies the descriptions at inference on a trained XPSR. The setup uses Stable Diffusion 1.5 and 20 DDPM sampling steps. The real photographs come from RealSR and DRealSR, with center crops giving 512 × 512 high-resolution targets. The fixed model lets us ask what a description contributes without also changing what the restorer learned.",
+        "On RealSR, start with the quality assessment alone and add the scene. Structural similarity rises from 0.6710 to 0.6870. LPIPS, a perceptual distance to the original, falls from 0.3796 to 0.3517. Both changes favor the version with more information about the subject.",
+        "A judge looking only at the result sees things differently. MUSIQ falls from 71.05 to 70.23. In fact the quality assessment alone wins on both output-only measures, MUSIQ and MANIQA, across all the prompt combinations. The scene alone wins on both reference measures.",
+        "Approach the combined setting from the other side and the trade becomes clearer. Adding the quality assessment to the scene raises MUSIQ from 68.74 to 70.23 while lowering structural similarity from 0.6938 to 0.6870. DRealSR reproduces the directions of change for both additions on all four measures.",
+        "The attention comparison gives a separate reason to keep the branches available in parallel. On RealSR that arrangement beats the serial one on structural similarity and MUSIQ, though FID indicates a poorer match between restored and reference image distributions. The result leaves the proposed overwriting mechanism unverified."
       ]
     },
     {
       "id": "scope",
-      "title": "Checking detail inferred from language",
+      "title": "Clear enough to read what?",
       "paragraphs": [
-        "For creative enlargement, richer scene descriptions may be valuable. For a historical photograph, a small sign, or a scientific image, an incorrect but fluent description can introduce a consequential error. The fabric example is instructive: language can select a coherent texture, but the original low-resolution observation may not contain enough evidence to verify that selection.",
-        "Evaluation therefore needs to separate supported detail from plausible invention. Task-specific checks must establish whether the recovered texture, lettering, or structure agrees with the scene; a high no-reference quality score cannot establish that agreement."
+        "In Figure 7, LLaVA describes a paragraph printed in bold capitals and ventures that it concerns protecting one’s identity. The authors find the parallel attention result clear. Knowing the likely subject could help a generator produce quite persuasive wording where the letters themselves are difficult to distinguish.",
+        "For a reader trying to recover that passage, a transcription check would answer a question none of the reported prompt scores can settle. The garment experiment poses the same difficulty in a more visual form. The scene description is worth keeping when resemblance to the photograph matters on average. A material named by the captioner still deserves particular scrutiny wherever the enlargement supplies the strongest apparent evidence for that very name."
       ]
     }
   ],
@@ -72,20 +75,87 @@
   ],
   "evidence": [
     {
-      "claim": "Two LLaVA instructions generate high- and low-level descriptions",
-      "location": "Sections 3.2–3.3, pp. 5–7",
+      "claim": "The semantic-prior experiment varies inputs at inference on a trained XPSR. On RealSR, degradation alone gives the highest MUSIQ and MANIQA, while scene alone gives the highest SSIM and lowest LPIPS of the four conditions.",
+      "location": "Section 4.3, p. 12, Table 2, RealSR columns. In order of neither, degradation only, scene only and both, MUSIQ is 70.95, 71.05, 68.74, 70.23. MANIQA is 0.6426, 0.6438, 0.5752, 0.6059. SSIM is 0.6767, 0.6710, 0.6938, 0.6870. LPIPS is 0.3739, 0.3796, 0.3461, 0.3517.",
       "source": "https://www.ecva.net/papers/eccv_2024/papers_ECCV/papers/01755.pdf"
     },
     {
-      "claim": "Parallel semantic attention and pixel/latent degradation-free constraints",
-      "location": "Sections 3.4–3.6, pp. 7–8",
+      "claim": "The garment demonstration varies the material description between knitted clothing and nylon for the same low-resolution input.",
+      "location": "Figure 1(a), p. 4, lower row, and Section 3.1, pp. 4–5.",
       "source": "https://www.ecva.net/papers/eccv_2024/papers_ECCV/papers/01755.pdf"
     },
     {
-      "claim": "RealSR MUSIQ, MANIQA, PSNR and LPIPS comparison",
-      "location": "Table 1, p. 10",
+      "claim": "The authors report that describing a blurred background as clear leaves blur in the reconstruction, while correctly identifying blur produces a clearer result. They attribute this to the model assuming sufficient clarity.",
+      "location": "Figure 1(b), p. 4, upper row, and Section 3.1, p. 5, discussion of the first low-level prompt example.",
+      "source": "https://www.ecva.net/papers/eccv_2024/papers_ECCV/papers/01755.pdf"
+    },
+    {
+      "claim": "LLaVA receives separate requests for a scene summary and a quality assessment covering clarity, color, noise and lighting. The tower example mentions a white tower, green roof, cross and trees in the scene description, and a distant, poorly focused church steeple in the quality description.",
+      "location": "Section 3.3, pp. 5–7, Figure 2(a), p. 6, and Figure 3, p. 7. The two responses in Figure 2(a) originate from the same low-resolution photograph.",
+      "source": "https://www.ecva.net/papers/eccv_2024/papers_ECCV/papers/01755.pdf"
+    },
+    {
+      "claim": "CLIP encodes the descriptions separately. ControlNet starts from a copy of the Stable Diffusion U-Net encoder. Both text streams reach ControlNet, while the U-Net receives direct high-level text guidance and image-conditioned features through added attention.",
+      "location": "Section 3.2, p. 5, Figure 2(a–b), p. 6, and Section 3.4, pp. 7–8. Pink denotes high-level guidance and green denotes low-level guidance.",
+      "source": "https://www.ecva.net/papers/eccv_2024/papers_ECCV/papers/01755.pdf"
+    },
+    {
+      "claim": "The serial design applies scene attention before degradation attention. Parallel fusion uses the same incoming features in both branches, then takes queries from the high-level output and keys and values from the low-level output. Overwriting in the serial design is the authors’ hypothesis.",
+      "location": "Section 3.4, p. 7, equations (1) and (2), and Figure 2(b), p. 6, Semantic-Fusion Attention inset.",
+      "source": "https://www.ecva.net/papers/eccv_2024/papers_ECCV/papers/01755.pdf"
+    },
+    {
+      "claim": "Parallel fusion improves RealSR SSIM and MUSIQ over serial attention while worsening FID.",
+      "location": "Table 3, p. 13, RealSR columns, Serial connection versus SFA. SSIM rises from 0.6526 to 0.6870, MUSIQ rises from 69.69 to 70.23 and FID rises from 137.49 to 141.95. Section 4.1, p. 9, defines FID as a distributional distance. Table 3 marks lower FID as better.",
+      "source": "https://www.ecva.net/papers/eccv_2024/papers_ECCV/papers/01755.pdf"
+    },
+    {
+      "claim": "The training constraint compares projected features with resized clean targets using absolute-error losses at three pixel scales and three latent scales. The clean target is absent at inference.",
+      "location": "Section 3.5, p. 8, equation (3), both sums indexed from 1 to 3. Figure 2(b), p. 6, shows the dashed supervision routes. Section 3.2, p. 5, specifies the inference components.",
+      "source": "https://www.ecva.net/papers/eccv_2024/papers_ECCV/papers/01755.pdf"
+    },
+    {
+      "claim": "The auxiliary constraint supplements diffusion noise prediction. The researchers freeze the pretrained Stable Diffusion parameters and train ControlNet and the added Conditional Attention.",
+      "location": "Section 3.6, pp. 8–9, equations (4) and (5) and the training description immediately following. Figure 2(b), p. 6, marks frozen and trainable modules.",
+      "source": "https://www.ecva.net/papers/eccv_2024/papers_ECCV/papers/01755.pdf"
+    },
+    {
+      "claim": "The real-world evaluation uses center-cropped RealSR and DRealSR images with 512 × 512 high-resolution targets. The reported setup uses Stable Diffusion 1.5, 20 DDPM steps, 100,000 training iterations, batch size 32 and eight NVIDIA A800 GPUs.",
+      "location": "Section 4.1, p. 9, Training and testing datasets and Implementation details, including footnote 3. Table 5(b), p. 14, identifies the chosen baseline as stable-diffusion-1.5.",
+      "source": "https://www.ecva.net/papers/eccv_2024/papers_ECCV/papers/01755.pdf"
+    },
+    {
+      "claim": "MUSIQ and MANIQA evaluate images without references. SSIM measures fidelity to a reference and LPIPS measures perceptual distance to a reference. Higher MUSIQ, MANIQA and SSIM and lower LPIPS are preferred.",
+      "location": "Section 4.1, p. 9, Evaluation metrics, and metric direction arrows in Table 1, p. 10, and Table 2, p. 12.",
+      "source": "https://www.ecva.net/papers/eccv_2024/papers_ECCV/papers/01755.pdf"
+    },
+    {
+      "claim": "DRealSR reproduces the RealSR direction of change for SSIM, LPIPS, MANIQA and MUSIQ when either missing description is added to the other.",
+      "location": "Table 2, p. 12, DRealSR columns. In order of scene only, degradation only and both, SSIM is 0.7254, 0.7114, 0.7220. LPIPS is 0.3776, 0.4145, 0.3864. MANIQA is 0.5505, 0.6213, 0.5713. MUSIQ is 65.79, 68.73, 67.84.",
+      "source": "https://www.ecva.net/papers/eccv_2024/papers_ECCV/papers/01755.pdf"
+    },
+    {
+      "claim": "The authors attribute discrepancies without scene guidance to excessive reliance on the degradation prior.",
+      "location": "Section 4.3, p. 12, Effectiveness of semantic priors, discussion of Table 2 and Figure 6(a).",
+      "source": "https://www.ecva.net/papers/eccv_2024/papers_ECCV/papers/01755.pdf"
+    },
+    {
+      "claim": "SeeSR uses object tags. On RealSR, XPSR scores higher on MUSIQ and worse on LPIPS than SeeSR.",
+      "location": "Section 1, p. 2, discussion of SeeSR and PASD, and Table 1, p. 10, RealSR rows. SeeSR versus XPSR gives MUSIQ 69.56 versus 70.23 and LPIPS 0.2993 versus 0.3517.",
+      "source": "https://www.ecva.net/papers/eccv_2024/papers_ECCV/papers/01755.pdf"
+    },
+    {
+      "claim": "The text example includes a prompt describing bold capital letters and suggesting a passage about identity protection. The authors describe the parallel attention result as clear and free of artifacts.",
+      "location": "Figure 7(a), p. 13, high-level semantic prompt, and Section 4.3, p. 13, Effectiveness of Semantic-Fusion Attention.",
       "source": "https://www.ecva.net/papers/eccv_2024/papers_ECCV/papers/01755.pdf"
     }
   ],
-  "status": "complete"
+  "status": "complete",
+  "schematic": {
+    "src": "images/explainers/xpsr-editorial-plate.webp",
+    "alt": "A blurred red garment edge opens into two plausible texture interpretations, one knitted and one finely woven.",
+    "caption": "AI-generated editorial illustration. Knitted yarn and woven nylon can produce a similar blurry garment silhouette. The two interpretations illustrate how a scene description can steer high-frequency detail without proving which material the camera actually saw.",
+    "sourceLabel": "Original research source",
+    "sourceUrl": "https://www.ecva.net/papers/eccv_2024/papers_ECCV/papers/01755.pdf"
+  }
 }

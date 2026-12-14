@@ -1,36 +1,34 @@
 {
   "key": "color",
   "title": "ASASR: frequency-aware preference learning for faithful super-resolution",
-  "standfirst": "ASASR combines frequency-aware preference learning with targeted negative examples to reduce structural artifacts in generative super-resolution.",
-  "thesis": "Faithfulness depends on the geometry of the training error and on whether the model sees informative examples of its own plausible mistakes.",
+  "standfirst": "Two sharp letters can differ by a single stroke. ASASR gives a super-resolution model practice rejecting plausible errors that occupy very little of a frame.",
+  "thesis": "ASASR gets more lettering past a detector by training against plausible restoration errors and giving fine-scale discrepancies greater weight in the preference comparison.",
   "source": {
     "label": "Coloring the Noise: Adversarial Sobolev Alignment for Faithful Image Super Resolution",
-    "url": "https://arxiv.org/abs/2605.23264",
+    "url": "https://arxiv.org/abs/2605.23264v2",
     "kind": "paper"
   },
   "sections": [
     {
       "id": "section-1",
-      "title": "When plausible detail changes the scene",
+      "title": "A hard choice between two sharp signs",
       "paragraphs": [
-        "A restored sign can look crisp while containing the wrong letter. A building facade can have convincing texture while its window edges bend. These errors matter because generative super-resolution is asked to recover a particular image, not merely produce a plausible member of the same visual category.",
-        "ASASR examines this problem through frequency-aware preference learning. Its premise is that an ordinary squared-error geometry does not sufficiently distinguish the structural mistakes that matter in restoration. The method changes how errors at different spatial frequencies are weighted and supplies negative examples designed to resemble realistic model failures.",
-        "The authors describe this as aligning restoration with a natural-image manifold. In training, a flow-based restorer learns to prefer a reference-consistent image over a closely related, structurally damaged alternative. The comparison is particularly sensitive to fine-scale discrepancies."
+        "Imagine reviewing road footage to find the name of a street. An enlargement brings the sign into focus, right down to a short stroke joining two parts of a letter. Take away that stroke and you get a different reading. Both versions look like something a sign painter might have written. How would a model trained to remove blur learn which sharp letter to reject?",
+        "A model trained to prefer clean photographs over visibly damaged ones could do well by learning to recognize blur. That skill offers little help once both candidates have crisp lettering. Even with the original available during training, the difference between the candidates might contribute very little to the error across the whole frame.",
+        "The authors of ASASR give the model practice with mistakes that other restorers actually make. They also change the calculation that decides how much credit the model gets for choosing correctly. The road footage experiment gives an unusually useful way to ask whether either change would have sufficed on its own."
       ]
     },
     {
       "id": "section-2",
-      "title": "Colored noise defines a frequency-weighted loss",
+      "title": "A score indifferent to the spacing of errors",
       "paragraphs": [
-        "White Gaussian noise has equal power across spatial frequencies. The paper replaces the identity covariance in the transition-likelihood construction with a covariance whose spectral power decreases with frequency. “Colored” refers to that frequency distribution, not to RGB color channels.",
-        "A Gaussian likelihood penalizes errors using the inverse covariance, also called the precision matrix. If noise variance is smaller at high frequencies, a high-frequency discrepancy becomes more costly under that likelihood. The resulting squared error is a Sobolev norm: a frequency-weighted measure that accounts for signal regularity rather than treating all Fourier components equally.",
-        "As a small illustrative calculation, suppose two residuals have the same ordinary squared magnitude but one lies at a frequency whose weight is four times larger. Its contribution to the new objective is four times larger. The method does not simply blur the reconstruction because its noise covariance is low-pass; the inverse covariance used in the loss emphasizes fine-scale error.",
-        "Figure 2 depicts this change as a move from isotropic to anisotropic geometry. The drawn manifolds are a conceptual explanation, not measured evidence that generated images exactly occupy the ground-truth manifold."
+        "Suppose a restoration leaves a broad wash of uneven brightness across a sign. Another leaves a pattern of narrow alternating bands. Adjust their amplitudes until the squared errors sum to the same amount. An ordinary squared-error objective has no preference between them. In a frequency decomposition, each component contributes its energy on exactly the same terms, however rapidly the brightness changes.",
+        "The authors see that indifference as a poor fit for the fine structure they want to recover. Figure 2 sketches their argument. The hatched region at left represents the proposed discrepancy. The green points in the middle supply examples of how restorers go wrong. At right, changing the shape of the Gaussian changes the price of making errors in different directions. The overlap drawn there is a hypothesis about the effect of training."
       ],
       "figure": {
         "src": "images/source/color-1.webp",
         "alt": "Spectral misalignment and the ASASR formulation",
-        "caption": "Figure 2. The authors contrast ordinary isotropic error geometry with a spectrally weighted alternative and an adversary trained on plausible restoration failures. The manifold picture illustrates the proposed mechanism; the benchmark tables provide the empirical test.",
+        "caption": "Figure 2. Follow the green examples in the middle panel into the preference comparison on the right. The shape of the Gaussian changes how the model scores those examples. The overlap on the right depicts the authors’ hypothesis about the resulting restorations.",
         "sourceLabel": "Original paper, Figure 2",
         "sourceUrl": "https://arxiv.org/abs/2605.23264"
       },
@@ -38,84 +36,131 @@
     },
     {
       "id": "section-3",
-      "title": "Building aligned preference pairs",
+      "title": "Comparing restorations from a common starting point",
       "paragraphs": [
-        "Direct preference optimization compares a preferred outcome with a rejected outcome relative to a reference model. For restoration, arbitrary generated image pairs can be unhelpful: if the scene layout changes, the learning signal may rank different semantics rather than discriminate a subtle restoration error.",
-        "ASASR trains a parametric adversary using restoration failures from existing models. It then generates an imperfect estimate from an intermediate preferred trajectory and reconstructs a corresponding rejected state using the same noise realization and time. This coupled sampling is intended to hold content alignment steady while exposing artifact differences.",
-        "The adversary is therefore more specific than random corruption. The paper illustrates deformed text and architectural distortions as negatives, where the image remains plausible enough that a simple model confidence score may not strongly reject it. The training target becomes a relative judgment about two related reconstructions rather than a generic instruction to increase sharpness.",
-        "The implementation uses FLUX.1-dev with low-rank adaptation for both the restorer and adversarial network. The adversary’s training examples include outputs of Real-ESRGAN, SeeSR, and SUPSR on a random 25% subset of DIV2K, LSDIR, RealSR, and DRealSR. Because those dataset names also appear in evaluation, image-level train–test separation needs to be verified before treating the real-world results as fully held-out generalization. That choice makes the learned failure distribution relevant to contemporary restoration methods, while also making its coverage dependent on those source errors."
+        "The model learns to predict motion along a straight path from noise to a high-resolution photograph. At an intermediate point, it receives the degraded photograph as a condition and estimates the velocity needed to reach the target. The error in that velocity is the quantity ASASR breaks into frequency components.",
+        "For frequency $\\omega$, the authors assign a Gaussian variance of $(1 + \\lVert\\omega\\rVert^2)^{-s}$. The reciprocal enters the error calculation. A given amount of squared error therefore costs more at higher frequencies. The authors choose $s = 1.5$ and use a cosine transform with symmetric reflection at the image boundaries.",
+        "Now the model needs a comparable journey toward a flawed photograph. An adversary takes the intermediate state on the preferred path and estimates a velocity toward a faulty endpoint. The researchers extrapolate to that endpoint, then reconstruct the alternative intermediate state using the original noise and time. Subtract the states and the noise disappears, leaving the endpoint difference multiplied by the elapsed fraction of the journey.",
+        "On each path, ASASR compares the restorer’s weighted error with that of a frozen supervised reference. The preference update rewards gaining more ground against the reference on the preferred path. Separate adapters on a shared FLUX.1-dev backbone keep the supervised benchmark fixed as the restorer learns."
       ]
     },
     {
       "id": "section-4",
-      "title": "The local geometry of adversarial perturbations",
+      "title": "Why the adversary tries to lower the error",
       "paragraphs": [
-        "The paper connects its adversarial direction to the Riesz representation theorem: a gradient depends on the inner product used to define direction and length. Under the Sobolev metric, the steepest local direction is a spectrally preconditioned version of the ordinary gradient. A bounded perturbation can therefore target a different kind of failure than an unconstrained pixel-space perturbation.",
-        "Propositions 4.1 and 4.2 formalize this connection under the stated trust-region and model-capacity assumptions. The trained adversary is meant to approximate the resulting direction efficiently. The argument should not be expanded into a guarantee that a finite network finds every meaningful hallucination or that the global training problem reaches an ideal solution.",
-        "This distinction also clarifies the role of the spectral prior. Natural-image frequency statistics are useful aggregate regularities. Matching them cannot establish that a specific letter, face, or edge is correct. The paired evidence and downstream experiments are needed to evaluate that stronger notion of faithfulness."
+        "Real-ESRGAN, SeeSR and SUPSR supplied examples for training the adversary. The misshapen lettering and architectural distortions in Figure 4 suggest what makes a useful opponent. It should produce something a person consulting the original could reject, yet something the restorer might readily accept.",
+        "That explains why Equation 19 sends the adversary downhill in ordinary residual energy. It has a limited allowance for changing the image, measured with the frequency-sensitive norm. Spending that allowance on rapid oscillations would quickly exhaust it. In the authors’ local calculation, the best move smooths the ordinary gradient with the covariance, reverses its direction and scales it to fit the allowance.",
+        "The same covariance thus helps keep the adversary from resorting to fine noise while its inverse makes the restorer sensitive to fine errors. The calculation uses a first-order approximation. The argument connecting it to a learned adversary also assumes enough network capacity. The practical test comes from changing the opponent and the scoring rule separately."
       ]
     },
     {
       "id": "section-5",
-      "title": "Perceptual, structural, and recognition results",
+      "title": "What brought more lettering into view",
       "paragraphs": [
-        "Table 1 evaluates four-times super-resolution with 128 × 128 inputs and 512 × 512 targets. On the synthetic DIV2K validation benchmark, ASASR reports LPIPS 0.2784 compared with 0.3130 for DP2O-SR, and SSIM 0.6171 compared with 0.5064. Real-ESRGAN still has higher PSNR, at 21.11 dB versus 20.60 dB. On RealSR, ASASR’s LPIPS is 0.2497 versus SwinIR-GAN’s 0.2535, but its PSNR is 24.09 versus 24.44 dB.",
-        "The ablation provides more direct evidence for the proposed geometry. Table 3 reports LPIPS 0.2784 with Sobolev guidance versus 0.3115 with Euclidean guidance. Replacing adversarial preference alignment with supervised-data preference alignment yields 0.3109. These experiments support both parts of the method in the reported setup, rather than attributing all improvement to a larger backbone.",
-        "Downstream recognition adds a useful check beyond appearance metrics. Table 2 reports COCO object-detection AP of 35.62 after ASASR, versus 33.51 after DP2O-SR and 48.32 on ground truth. The improvement indicates that recovered structure helps the evaluated detector, while the remaining gap makes clear that restoration has not recovered all original information."
+        "On crops from 2,000 frames of ICDAR 2024 Occluded RoadText, the authors applied their training degradations and enlarged the results fourfold. PaddleOCR v3 recall reached 45.91 with ASASR, against 40.03 with DP2O-SR. Precision rose from 50.74 to 52.73, so the detector also had a greater share of correct detections.",
+        "Table 3 makes the stronger case. Keep the learned opponent and restore ordinary squared-error guidance, and recall falls to 41.64. Keep the new weighting and draw preference examples from supervised data, and recall falls to 40.16. Supervised training alone scored 40.33. In this experiment, the scoring rule delivered little with the easier source of comparisons.",
+        "There are limits to increasing the penalty. The authors report losing texture at exponents of 2 or above even as reference scores improved. And on real DRealSR photographs, SwinIR-GAN achieved a smaller perceptual distance to the original than ASASR, with LPIPS of 0.2737 against 0.2874."
       ]
     },
     {
       "id": "section-6",
-      "title": "Inference cost and unresolved failure modes",
+      "title": "The last step from a box to a word",
       "paragraphs": [
-        "The approach still has a substantial inference cost. Appendix Table 5 reports 19.60 seconds per image and 33.02 GB peak VRAM on an NVIDIA A800, averaged over one hundred runs excluding warm-up. The training improvement does not turn the FLUX-based system into a lightweight real-time restorer.",
-        "Its central limitation is also a familiar one for generative reconstruction: neither natural spectral statistics nor a learned adversary can resolve information absent from the measurement. The negative generator may underrepresent failure modes outside its training examples. Broader corruption shifts and rare structures therefore need separate testing rather than being covered by the mathematical framing.",
-        "Stronger evidence of faithfulness would require targeted tests of exact identities and geometry, particularly where a plausible mistake has a high practical cost. The reported perceptual, structural, and detection results support the training approach, but do not settle those questions."
+        "Processing an archive would entail a considerable wait. Across 100 runs after warm-up on an NVIDIA A800, the authors measured 19.60 seconds per image and 33.02 GB of peak memory for the 28-step schedule.",
+        "Before committing that time, look at the red boxes in Figure 11. They mark where the detector found text. Even on the original footage its recall was 50.32, which gives some perspective on the difficulty of locating the signs.",
+        "A reviewer searching for frames worth inspecting has evidence that ASASR can help. A reviewer entering street names into a record still needs a comparison of restored words against verified transcriptions. Both readings of the opening sign could fit inside exactly the same red box."
       ]
     }
   ],
   "references": [
     {
-      "label": "Original paper",
-      "url": "https://arxiv.org/abs/2605.23264"
+      "label": "Read the version discussed here (arXiv 2605.23264v2)",
+      "url": "https://arxiv.org/abs/2605.23264v2"
     }
   ],
   "evidence": [
     {
-      "claim": "Colored covariance induces Sobolev metric",
-      "location": "Sections 3.1–3.2; Equations 12–15",
-      "source": "https://arxiv.org/abs/2605.23264"
+      "claim": "The reported OCR recall scores are 50.32 for ground truth, 3.81 for low-quality input, 40.03 for DP2O-SR and 45.91 for ASASR. Precision is 50.74 for DP2O-SR and 52.73 for ASASR. Higher is better for both measures.",
+      "location": "Page 6, Table 2, OCR precision and recall rows, GT, LQ, DP2O-SR and ASASR columns.",
+      "source": "https://arxiv.org/pdf/2605.23264v2"
     },
     {
-      "claim": "Shared-noise adversarial negative generation",
-      "location": "Section 4.1; Equations 16–18",
-      "source": "https://arxiv.org/abs/2605.23264"
+      "claim": "The quantitative OCR experiment used PaddleOCR v3 on crops from a 2,000-frame subset of ICDAR 2024 Occluded RoadText with the training degradation pipeline. The experiments used fourfold enlargement.",
+      "location": "Page 8, Section 5.2, Downstream Tasks Evaluation. Page 7, Section 5.1, Implementation Details.",
+      "source": "https://arxiv.org/pdf/2605.23264v2"
     },
     {
-      "claim": "Local theoretical assumptions",
-      "location": "Section 4.2; Propositions 4.1–4.2",
-      "source": "https://arxiv.org/abs/2605.23264"
+      "claim": "Recall was 45.91 with the full method, 41.64 with Euclidean guidance, 40.16 with supervised-data DPO and 40.33 with supervised learning alone. The authors identify the first ablation as removing spectral rectification and the second as removing adversarial guidance.",
+      "location": "Page 8, Table 3, Recall column and Section 5.3, Ablation Study, continuing on page 9.",
+      "source": "https://arxiv.org/pdf/2605.23264v2"
     },
     {
-      "claim": "DIV2K and RealSR comparisons",
-      "location": "Table 1; Section 5.1",
-      "source": "https://arxiv.org/abs/2605.23264"
+      "claim": "Figure 2 depicts a proposed spectral discrepancy in panel a, baseline outputs as green nodes used to learn artifact patterns in panel b, and an anisotropic Gaussian with the proposed alignment in panel c. The figure is conceptual.",
+      "location": "Page 3, Figure 2, panels a–c and caption.",
+      "source": "https://arxiv.org/pdf/2605.23264v2"
     },
     {
-      "claim": "Geometry and adversary ablations",
-      "location": "Table 3",
-      "source": "https://arxiv.org/abs/2605.23264"
+      "claim": "Ordinary squared velocity error weights every Fourier component equally. The conditional flow interpolates between noise and the target, with target velocity equal to their difference.",
+      "location": "Page 2, Section 2, Equations 1–2. Page 3, Section 3.1, Equations 9–11. Page 12, Appendix A.1, Equations 21–24.",
+      "source": "https://arxiv.org/pdf/2605.23264v2"
     },
     {
-      "claim": "COCO detection results",
-      "location": "Table 2; Section 5.2",
-      "source": "https://arxiv.org/abs/2605.23264"
+      "claim": "The covariance spectrum is (1 + ‖ω‖²)⁻ˢ. Its inverse weights squared residuals by (1 + ‖ω‖²)ˢ. The policy and reference share this covariance, and the preference margin compares their energy gaps on rejected and preferred paths.",
+      "location": "Page 4, Section 3.2, Equations 12–15. Pages 12–13, Appendix A.2, Equations 25–29.",
+      "source": "https://arxiv.org/pdf/2605.23264v2"
     },
     {
-      "claim": "Latency and peak VRAM",
-      "location": "Appendix C.1; Table 5",
-      "source": "https://arxiv.org/abs/2605.23264"
+      "claim": "The selected Sobolev exponent is 1.5. The implementation uses DCT-II with symmetric reflection at image boundaries. The authors attribute texture loss at s ≥ 2 to stronger smoothing despite gains on reference-based metrics.",
+      "location": "Page 7, Section 5.1, Implementation Details. Page 9, Figure 7 and Section 5.3 sensitivity analysis. Page 16, Appendix C.1, spectral operator implementation.",
+      "source": "https://arxiv.org/pdf/2605.23264v2"
+    },
+    {
+      "claim": "The adversary extrapolates a degraded endpoint from the preferred intermediate state and reconstructs the rejected state with the same noise and time. Subtracting Equation 17 from Equation 1 cancels the noise and leaves t times the endpoint difference.",
+      "location": "Page 2, Equation 1. Pages 4–5, Section 4.1, Equations 16–18.",
+      "source": "https://arxiv.org/pdf/2605.23264v2"
+    },
+    {
+      "claim": "Both the restorer and adversary use FLUX.1-dev with LoRA. The preference reference uses a frozen supervised adapter and the policy update uses a separate initially zero adapter on the shared backbone.",
+      "location": "Page 7, Section 5.1, Implementation Details. Page 16, Appendix C.1, Dual-LoRA strategy.",
+      "source": "https://arxiv.org/pdf/2605.23264v2"
+    },
+    {
+      "claim": "Adversary training used outputs from Real-ESRGAN, SeeSR and SUPSR on a random 25% subset drawn from DIV2K, LSDIR, RealSR and DRealSR. The illustrated negatives include text deformations and architectural distortions.",
+      "location": "Page 7, Section 5.1, Implementation Details. Page 5, Figure 4 and caption.",
+      "source": "https://arxiv.org/pdf/2605.23264v2"
+    },
+    {
+      "claim": "The proposed hard negative minimizes Euclidean residual energy within a Sobolev norm bound. The local solution is the negative covariance-preconditioned gradient normalized to the allowed radius. The learned-network argument uses a first-order expansion and assumes sufficient representational capacity.",
+      "location": "Page 5, Section 4.2, Propositions 4.1–4.2, Equations 19–20. Pages 13–15, Appendices B.1–B.2, Equations 30–46.",
+      "source": "https://arxiv.org/pdf/2605.23264v2"
+    },
+    {
+      "claim": "LPIPS was 0.2784 for adversarial DPO and 0.3109 for supervised-data DPO. The Euclidean guidance control scored 0.3115. Lower LPIPS indicates smaller perceptual distance.",
+      "location": "Page 8, Table 3, LPIPS column. Page 7, Section 5.1, Metrics.",
+      "source": "https://arxiv.org/pdf/2605.23264v2"
+    },
+    {
+      "claim": "The synthetic validation protocol uses the training degradation pipeline with 128 × 128 inputs and 512 × 512 targets. DIV2K-Val LPIPS was 0.2784 for ASASR and 0.3130 for DP2O-SR. DRealSR LPIPS was 0.2737 for SwinIR-GAN and 0.2874 for ASASR.",
+      "location": "Page 6, Section 5.1, Testing Datasets and Table 1, DIV2K-Val and DrealSR LPIPS rows.",
+      "source": "https://arxiv.org/pdf/2605.23264v2"
+    },
+    {
+      "claim": "The inference schedule uses 28 steps. The NVIDIA A800 measurements report 19.60 seconds per image and 33.02 GB peak VRAM over 100 inference runs excluding warm-up.",
+      "location": "Page 16, Appendix C.1, opening paragraph and Table 5, Avg. Latency and Peak VRAM rows.",
+      "source": "https://arxiv.org/pdf/2605.23264v2"
+    },
+    {
+      "claim": "The OCR visualization uses red bounding boxes from a text detector. The quantitative OCR rows report precision and recall, with no exact word transcription score.",
+      "location": "Page 21, Figure 11 and caption. Page 6, Table 2, OCR rows.",
+      "source": "https://arxiv.org/pdf/2605.23264v2"
     }
   ],
-  "status": "complete"
+  "status": "complete",
+  "schematic": {
+    "src": "images/explainers/color-editorial-plate.webp",
+    "alt": "A dark contour and a plausible alternative stroke are visible on tracing sheets laid over a soft glyph.",
+    "caption": "AI-generated editorial illustration. A misplaced stroke can look just as sharp as the right one. The two contour tracings illustrate the distinction ASASR is trained to make; they are not outputs from the model.",
+    "sourceLabel": "Original research source",
+    "sourceUrl": "https://arxiv.org/abs/2605.23264v2"
+  }
 }

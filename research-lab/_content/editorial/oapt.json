@@ -1,8 +1,8 @@
 {
   "key": "oapt",
   "title": "OAPT: offset-aware attention for double JPEG restoration",
-  "standfirst": "OAPT uses the offset between successive JPEG compressions to decide which image regions should attend to one another.",
-  "thesis": "Compression history can inform attention geometry, but estimating that history is itself an uncertain inverse problem.",
+  "standfirst": "OAPT uses the offset between two JPEG grids to group pixels for restoration. In one test it missed every offset and still came close to the version given the answer.",
+  "thesis": "Alternating local attention with comparisons across repeating JPEG regions helps restoration, though the experiments leave some of that benefit attributable to wider spatial reach.",
   "source": {
     "label": "OAPT: Offset-Aware Partition Transformer for Double JPEG Artifacts Removal",
     "url": "https://www.ecva.net/papers/eccv_2024/papers_ECCV/papers/03228.pdf",
@@ -11,25 +11,24 @@
   "sections": [
     {
       "id": "section-1",
-      "title": "How cropping creates two JPEG grids",
+      "title": "The faint line that moves when a picture is trimmed",
       "paragraphs": [
-        "A photograph saved as JPEG has already been quantized on an eight-by-eight pixel grid. Crop a few pixels from its top and left edges, then save it again, and the next JPEG encoder starts a different grid. The new blocks overlap pieces of the old ones. A restoration model now has to handle two interacting compression patterns rather than a single set of block boundaries.",
-        "This everyday sequence is the motivation for OAPT, the Offset-Aware Partition Transformer. It estimates how the first grid was displaced relative to the second and uses that estimate to rearrange features before attention. The proposal is narrowly targeted: the spatial grouping inside the network should reflect how the corruption was produced.",
-        "The problem is not captured by a single JPEG quality factor. Two images with the same final quality factor can have different damage depending on the earlier compression and the crop offset. OAPT makes that hidden spatial history an explicit modeling variable."
+        "Imagine cleaning up a JPEG photograph after someone has trimmed its top edge and saved it again. A faint horizontal line crosses a smooth patch of background. It lies well inside a block used during the latest save. Erasing it might remove a feature of the photograph. Leaving it might preserve a boundary from the earlier compression.",
+        "JPEG works on 8 × 8 blocks. Cropping changes where the next encoder starts counting, while traces of the old boundaries travel with the remaining pixels. The same arrangement of old and new boundaries then repeats across the picture.",
+        "A restoration network could use those repetitions to decide which marks resemble compression damage. OAPT estimates the displacement between grids and uses it to choose which regions get to compare notes. One of the paper’s most revealing results comes from a test in which that estimate fails throughout."
       ]
     },
     {
       "id": "section-2",
-      "title": "Grouping regions with shared compression patterns",
+      "title": "A pair of numbers for the whole photograph",
       "paragraphs": [
-        "When both grid directions are misaligned, a block from the second compression intersects up to four blocks from the first. Its four pieces therefore have different relationships to the original boundaries. Pieces in the same relative position across many second-pass blocks share a compression pattern, even when they are far apart in the image.",
-        "For a simple example, shift the original grid by two pixels horizontally and vertically. Each new eight-by-eight block divides into rectangles with side lengths two and six. The four areas are 2 × 2, 2 × 6, 6 × 2, and 6 × 6, up to the chosen coordinate orientation. OAPT groups the corresponding pieces across blocks, letting attention compare regions with a common compression history.",
-        "Figure 2 separates the two jobs. A small predictor estimates the row and column offsets; the larger reconstructor receives those offsets at its hybrid attention blocks. The grouping is based on a predicted degradation pattern, not on a learned semantic label such as sky or skin. That difference explains why it can complement ordinary local attention."
+        "The butterfly in Figure 2 feeds two paths. Follow the purple line out of the lower prediction path. A pair of numbers travels to all six blue blocks in the reconstructor. The numbers give the row and column displacement within an eight-pixel cycle. Each can take a value from zero through seven.",
+        "Removing another eight rows would change which part of the wing appears at the top of the picture. It would leave the arrangement of boundaries within each new JPEG block unchanged. That periodicity lets one estimate organize comparisons across the whole photograph, provided the predictor can still see traces of the earlier grid."
       ],
       "figure": {
         "src": "images/source/oapt-1.webp",
         "alt": "Offset-aware partition transformer",
-        "caption": "Figure 2. A compact offset predictor controls the larger image reconstructor. Within each hybrid block, conventional spatial windows alternate with attention over regrouped compression patterns, followed by an inverse rearrangement.",
+        "caption": "Figure 2. Follow the purple offset line into the six hybrid attention blocks. The lower-right panel shows where the estimate matters. P-cluster rearranges features before window attention, and Inv P-cluster puts them back afterward. The same attention operation can therefore compare different sets of pixels.",
         "sourceLabel": "Original paper, Figure 2",
         "sourceUrl": "https://arxiv.org/abs/2408.11480"
       },
@@ -37,30 +36,33 @@
     },
     {
       "id": "section-3",
-      "title": "Combining local and pattern-clustered attention",
+      "title": "Reassembling pieces with a shared history",
       "paragraphs": [
-        "The reconstructor alternates conventional window-based attention with pattern-clustered attention. Ordinary windows preserve contiguous spatial context, which helps interpret edges and textures. Pattern clustering rearranges features so that regions with matching positions within the double-compression grid are processed together. After attention, the inverse rearrangement restores their original locations.",
-        "Both views are needed. Grouping distant pieces by artifact type makes their degradation more comparable, but breaks the original locality of image content. A block that used only these regrouped features would lose an easy way to distinguish a real object boundary from a compression boundary. The hybrid block preserves local processing alongside the specialized sparse grouping.",
-        "The predictor is a lightweight, modified ResNet-18 using depthwise separable convolutions. It reads a 44 × 44 patch from the top-left corner, where the JPEG grid begins, and produces two rounded integers between zero and seven. The small input keeps prediction overhead low. It also means that confidence depends on whether that particular patch retains enough evidence of the earlier grid."
+        "Suppose the crop removes two rows and two columns. The new top-left block starts two pixels inside an old block along each axis. It has six rows and six columns to go before crossing the old boundaries. Split it there and the pieces contain 36, 12, 12 and four pixels, each from a different first-pass block.",
+        "Move eight pixels to the right and the same pieces recur. OAPT gathers the small two-by-two corners from successive blocks into an array and does the equivalent for each of the other rectangles. An ordinary attention window in a rearranged array can now compare pieces that were farther apart in the photograph.",
+        "The lower-right inset in Figure 2 shows the operation in reverse after attention. Each feature returns to its original location carrying information gathered from its new neighbors. The rearrangement changes the reach of a window without requiring the network to learn a new set of weights for moving the pieces.",
+        "This grouping has an obvious weakness on the butterfly. Imagine following a dark vein across the wing. Its neighboring pixels may land in different arrays, while yellow wing and background end up side by side. Each hybrid block therefore starts with two ordinary Swin layers, uses two layers of grouped attention and finishes with two more ordinary layers. The network can follow the vein locally before the split and interpret the returning evidence in context afterward."
       ]
     },
     {
       "id": "section-4",
-      "title": "Results across compression histories",
+      "title": "What changes when attention crosses a block?",
       "paragraphs": [
-        "Table 1 reports grayscale restoration across datasets and explicitly specified double-compression settings. On LIVE1 with first and second quality factors 30 and 50, and offset (4, 4), OAPT reaches 32.86 dB PSNR. FBCNN reaches 32.64 dB, while SwinIR reaches 32.77 dB. The gain is therefore 0.22 dB over FBCNN and 0.09 dB over SwinIR for this condition.",
-        "Changing the order of compression changes the comparison. On LIVE1 at quality factors 50 and 30 with the same offset, OAPT scores 32.80 dB, SwinIR 32.78 dB, and ART 32.83 dB. The specialized architecture is competitive but does not win every row. Table 1 provides point estimates without uncertainty intervals, so these small differences do not establish statistical significance. Quoting only a general improvement over prior work would hide this dependence on compression history.",
-        "The complete model also has overhead. Table 1 lists 12.96 million parameters and 293.60 billion multiply-accumulate operations for OAPT, compared with 11.49 million and 293.42 billion for SwinIR under the paper’s measurement setup. The claim that pattern clustering can be inserted without added parameters applies to the rearrangement mechanism, not to an entire blind system with an offset predictor."
+        "The crop can make a large difference even to a network trained for double compression. On grayscale LIVE1 at JPEG quality 50 followed by 30, DnCNN improved PSNR over the damaged image by 3.24 dB with aligned grids. Removing four rows and four columns between saves reduced that improvement to 1.64 dB. Higher PSNR indicates smaller squared errors against the clean photograph.",
+        "For a closer comparison, SwinIR and OAPT’s reconstructor began from the same pretrained SwinIR JPEG restoration weights. Both underwent fine-tuning for double compression. The authors trained OAPT on DIV2K and Flickr2K with quality factors ranging from 5 to 95, after separately training and freezing its offset predictor.",
+        "At quality 30 followed by 50 with a four-row, four-column crop, OAPT reached 32.86 dB on grayscale LIVE1 against SwinIR’s 32.77. Reversing the qualities narrowed the lead to 0.02 dB, with ART slightly ahead of both. The order of the saves matters even at identical displacement.",
+        "Figure 8 tests the arrangement of attention more directly. At equal parameter counts under the first of those conditions, the serial hybrid beat both entirely local and entirely grouped attention. Running the two kinds in parallel came last. That ordering supports the decision to let information gathered under one arrangement influence the next operation."
       ]
     },
     {
       "id": "section-5",
-      "title": "Restoration with uncertain offsets",
+      "title": "When the predictor misses every crop",
       "paragraphs": [
-        "The strongest limitation appears in Table 4. On LIVE1 with quality factors 10 and 90 and offset (0, 2), the predictor’s reported accuracy is 97%. At quality factors 90 and 10 with offset (2, 0), it is 0%. Heavy second-pass compression can erase the evidence needed to locate the first-pass grid. The model cannot infer a boundary that the measurement no longer clearly records.",
-        "Yet zero exact-offset accuracy does not imply zero restoration benefit. In that latter condition, OAPT achieves 29.57 dB, compared with SwinIR’s 29.54 dB. A version fine-tuned with ground-truth offsets reaches 29.62 dB. The authors interpret this as two sources of benefit: correct grouping aligns artifact patterns, while even imperfect grouping can expand the receptive field through nonlocal interactions.",
-        "An improved reconstruction therefore does not necessarily mean the predictor recovered the true compression history. With an incorrect offset, part of the gain may come from the broader attention pattern. OAPT commits to a hard integer partition; representing uncertainty in that estimate is a possible extension motivated by these failures, not a capability of the published model.",
-        "Its assumptions should remain visible. The main analysis concerns two JPEG encodings with a pixel-level crop offset. Arbitrary resizing, rotation, several recompression stages, or a mixed-codec history can produce more complicated patterns than a single pair of shifted grids. Those cases require additional evidence before the same grouping logic can be assumed to apply."
+        "OAPT has to infer the grid from a 44 × 44 patch at the upper left. The authors suspect that a heavily compressed second save can obscure the first grid there. Lower JPEG quality factors mean stronger compression.",
+        "On LIVE1 at quality 10 followed by 90 with two columns removed, the predictor recovered 97% of offsets. OAPT and OAPT*, a version fine-tuned with the correct offsets, both reached 29.77 dB. At quality 90 followed by 10 with two rows removed, prediction accuracy fell to zero.",
+        "Yet OAPT still reached 29.57 dB against SwinIR’s 29.54. OAPT* reached 29.62. Even an incorrectly placed split can bring distant features together, as the authors suggest. Exact-match accuracy also hides the difference between missing by a pixel and missing by several.",
+        "A useful further test would keep the trained reconstructor fixed and exchange a two-row offset for a six-row one. The strip heights would stay the same in reverse order, moving the split while preserving the sizes of the groups. OAPT* changes fine-tuning as well as the supplied geometry.",
+        "On that smooth patch of background, consulting the same region of a distant block can help decide whether a line belongs to the picture. The surprise is how little the scores in this test can tell us about whether the model found the old boundary along the way."
       ]
     }
   ],
@@ -72,25 +74,87 @@
   ],
   "evidence": [
     {
-      "claim": "Four-pattern geometry and hybrid attention",
-      "location": "Sections 3.1–3.2; Figures 1–3",
+      "claim": "On LIVE1 at first quality 90, second quality 10 and offset (2, 0), the reported offset accuracy was 0%. OAPT scored 29.57 dB against SwinIR’s 29.54 dB, a difference of 0.03 dB. OAPT* scored 29.62 dB, 0.05 dB above OAPT.",
+      "location": "Page 14, Table 4, LIVE1 row (90, 10, 2, 0), and Section 4.5, Offset prediction.",
       "source": "https://www.ecva.net/papers/eccv_2024/papers_ECCV/papers/03228.pdf"
     },
     {
-      "claim": "LIVE1 comparisons and model costs",
-      "location": "Table 1",
+      "claim": "JPEG operates on 8 × 8 blocks. Lower quality factors mean stronger compression. The synthetic crop removes the first i rows and j columns, each ranging from 0 to 7, between the two JPEG operations.",
+      "location": "Page 1, Section 1, opening paragraph. Page 6, Section 3.2, Compression Offset Predictor. Page 8, Section 4.1, Equation 7 and following paragraph.",
       "source": "https://www.ecva.net/papers/eccv_2024/papers_ECCV/papers/03228.pdf"
     },
     {
-      "claim": "Offset accuracy 97% to 0% and oracle results",
-      "location": "Table 4; Section 4.3",
+      "claim": "DnCNN trained on grayscale double JPEG images with varying qualities and offsets improved PSNR over the damaged LIVE1 input by 3.24 dB at (50, 30, 0, 0) and 1.64 dB at (50, 30, 4, 4).",
+      "location": "Pages 4–5, Section 3.1, Motivation, experiment spanning the page break immediately below Figure 2.",
       "source": "https://www.ecva.net/papers/eccv_2024/papers_ECCV/papers/03228.pdf"
     },
     {
-      "claim": "Predictor reliability limitation",
-      "location": "Section 5",
+      "claim": "Figure 2 shows the butterfly input feeding separate prediction and reconstruction paths, with the predicted pair routed to six HPABs. The PC-MSA detail shows P-cluster, W-MSA and Inv P-cluster in sequence.",
+      "location": "Page 5, Figure 2 and caption. Page 8, Section 4.1, Training Details, six HPABs.",
+      "source": "https://www.ecva.net/papers/eccv_2024/papers_ECCV/papers/03228.pdf"
+    },
+    {
+      "claim": "A second-pass block can overlap four first-pass blocks. For offset (2, 2), the 8-pixel sides split into lengths 6 and 2, yielding areas 36, 12, 12 and 4. These areas are derived from the crop geometry.",
+      "location": "Page 2, Figure 1(b–c), including offset (2, 2). Page 5, Section 3.1, four-part explanation. Page 6, Figure 3 and Section 3.2.",
+      "source": "https://www.ecva.net/papers/eccv_2024/papers_ECCV/papers/03228.pdf"
+    },
+    {
+      "claim": "The method groups corresponding pieces separately, applies window attention within each group and reverses the grouping. Each HPAB places two pattern-clustering layers between two pairs of ordinary Swin layers.",
+      "location": "Page 5, Figure 2, HPAB and PC-MSA details. Page 6, Figure 3. Page 7, Section 3.2, HPAB description and Equations 3–5.",
+      "source": "https://www.ecva.net/papers/eccv_2024/papers_ECCV/papers/03228.pdf"
+    },
+    {
+      "claim": "At (30, 50, 4, 4), four equal-parameter attention designs were compared. The serial hybrid exceeded both uniform dense and uniform sparse attention in PSNR, and all serial variants exceeded the parallel hybrid.",
+      "location": "Pages 12–13, Section 4.5, Network structure, Figure 8(a–b) and accompanying discussion.",
+      "source": "https://www.ecva.net/papers/eccv_2024/papers_ECCV/papers/03228.pdf"
+    },
+    {
+      "claim": "OAPT training used DIV2K and Flickr2K, quality factors sampled from 5 to 95, a separately pretrained and frozen predictor and four Nvidia V100 GPUs. SwinIR and the OAPT reconstructor shared SwinIR JPEG restoration initialization and were fine-tuned for double compression.",
+      "location": "Page 8, Section 4.1, Datasets and Degradation Methods and Training Details. Page 9, Section 4.2, opening paragraph.",
+      "source": "https://www.ecva.net/papers/eccv_2024/papers_ECCV/papers/03228.pdf"
+    },
+    {
+      "claim": "The grayscale test uses the Y channel. Table 1 reports average PSNR as the first metric, with higher values favored. On LIVE1 at (30, 50, 4, 4), OAPT scored 32.86 dB and SwinIR 32.77 dB, a difference of 0.09 dB.",
+      "location": "Page 8, Section 4.1, Datasets and Degradation Methods. Page 9, Table 1, LIVE1 row (30, 50, 4, 4), and Section 4.2.",
+      "source": "https://www.ecva.net/papers/eccv_2024/papers_ECCV/papers/03228.pdf"
+    },
+    {
+      "claim": "On grayscale LIVE1 at (50, 30, 4, 4), OAPT scored 32.80 dB, SwinIR 32.78 dB and ART 32.83 dB. OAPT’s advantage over SwinIR was 0.02 dB.",
+      "location": "Page 9, Table 1, LIVE1 row (50, 30, 4, 4), first metric in each model column.",
+      "source": "https://www.ecva.net/papers/eccv_2024/papers_ECCV/papers/03228.pdf"
+    },
+    {
+      "claim": "SwinIR and OAPT respectively have 11.49 million and 12.96 million parameters and 293.42 billion and 293.60 billion MACs. The clustering and inverse operations add no learned parameters. The paper attributes the extra model parameters to the predictor.",
+      "location": "Page 9, Table 1, Params. and MACs rows. Page 8, Section 3.3. Page 11, Section 4.2, quantitative discussion. Page 14, Section 4.5, OAPT* description.",
+      "source": "https://www.ecva.net/papers/eccv_2024/papers_ECCV/papers/03228.pdf"
+    },
+    {
+      "claim": "The predictor reads a 44 × 44 top-left patch and outputs two rounded integers from 0 to 7. The authors propose that strong second compression can obscure first-pass boundaries.",
+      "location": "Page 6, Section 3.2, Compression Offset Predictor and Equation 1. Pages 13–14, Section 4.5, Offset prediction, Figure 9 discussion.",
+      "source": "https://www.ecva.net/papers/eccv_2024/papers_ECCV/papers/03228.pdf"
+    },
+    {
+      "claim": "On LIVE1 at (10, 90, 0, 2), prediction accuracy was 97% and both OAPT and OAPT* scored 29.77 dB at printed precision. OAPT* removes the predictor and uses ground-truth offsets for fine-tuning.",
+      "location": "Page 14, Table 4, first LIVE1 row, and Section 4.5, paragraph introducing OAPT*.",
+      "source": "https://www.ecva.net/papers/eccv_2024/papers_ECCV/papers/03228.pdf"
+    },
+    {
+      "claim": "The authors attribute gains with inaccurate offsets to a wider receptive field. Their attribution maps compare HAT-S with its ground-truth clustering variant and SwinIR with OAPT* rather than directly isolating incorrect offsets.",
+      "location": "Page 12, Figure 6 and Section 4.4, final paragraph. Page 14, Section 4.5, final paragraph, and Section 5, Limitation.",
+      "source": "https://www.ecva.net/papers/eccv_2024/papers_ECCV/papers/03228.pdf"
+    },
+    {
+      "claim": "The proposed two-row versus six-row control follows from the 8-pixel period. The resulting strip heights are 6 and 2 in opposite orders. This is a proposed experiment, with no reported outcome.",
+      "location": "Page 6, Figure 3 and Section 3.2, offset range and partition geometry. Page 8, Section 4.1, Equation 7.",
       "source": "https://www.ecva.net/papers/eccv_2024/papers_ECCV/papers/03228.pdf"
     }
   ],
-  "status": "complete"
+  "status": "complete",
+  "schematic": {
+    "src": "images/explainers/oapt-field-plate.svg",
+    "alt": "Solid blue and dashed rust JPEG grids overlap. Matching rust corner patches are highlighted and collected to the right.",
+    "caption": "Schematic. Illustrative grid: a crop shifts the second JPEG grid relative to the first. Small corners that occupy the same position in different blocks can be grouped even when the image content inside them differs.",
+    "sourceLabel": "Original research source",
+    "sourceUrl": "https://www.ecva.net/papers/eccv_2024/papers_ECCV/papers/03228.pdf"
+  }
 }

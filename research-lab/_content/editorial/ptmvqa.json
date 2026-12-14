@@ -1,8 +1,8 @@
 {
   "key": "ptmvqa",
   "title": "PTM-VQA: aligning frozen visual features for video quality prediction",
-  "standfirst": "PTM-VQA combines frozen visual models and learns a small shared representation for predicting how people rate a video.",
-  "thesis": "Pretrained features can support efficient quality prediction, but aligning their meaning is as important as collecting more of them.",
+  "standfirst": "Models trained to recognize objects and actions retain different clues to video quality. PTM-VQA tests how much viewer judgment can be recovered by teaching their features to agree.",
+  "thesis": "Agreement between transformed descriptions of the same clip accounts for a larger improvement in viewer ranking than grouping clips by their ratings alone.",
   "source": {
     "label": "PTM-VQA: Efficient Video Quality Assessment Leveraging Diverse PreTrained Models from the Wild",
     "url": "https://openaccess.thecvf.com/content/CVPR2024/papers/Yuan_PTM-VQA_Efficient_Video_Quality_Assessment_Leveraging_Diverse_PreTrained_Models_from_CVPR_2024_paper.pdf",
@@ -11,33 +11,33 @@
   "sections": [
     {
       "id": "labels",
-      "title": "Learning video quality from limited human ratings",
+      "title": "What a correct label leaves out",
       "paragraphs": [
-        "A video-quality model predicts how viewers will rate a clip without necessarily having an undistorted original for comparison. This no-reference setting matters for user-generated video, where the original scene is usually unavailable. The model must judge blur, compression, camera motion, and other distortions while avoiding a simple confusion between interesting content and good visual quality.",
-        "Collecting labels is expensive because quality is subjective. Datasets typically aggregate ratings from many viewers into a mean opinion score, or MOS. PTM-VQA asks whether models already trained on much larger classification, action-recognition, and image–text datasets contain enough useful information to reduce the amount of task-specific learning."
+        "A puppy darts across the frame and the camera struggles to follow. An object recognizer that keeps identifying the puppy through the blur is doing its job well. Imagine using that recognizer to sort video submissions by how good they look to viewers. Its most dependable answer tells you almost nothing about which clip someone would prefer to watch.",
+        "Training a quality predictor from scratch would mean collecting many judgments from viewers. Each target score averages the opinions of people who watched the clip. At prediction time the model has no pristine copy against which to measure what the camera lost.",
+        "The final object label need never enter the calculation. The features a recognizer uses to reach it might still register the blur. PTM-VQA explores how to extract that information from several frozen models when the available viewer scores have to teach the system both what to look for and how to combine what it finds."
       ]
     },
     {
       "id": "diversity",
-      "title": "Complementary cues from image and video pretraining",
+      "title": "Which recognizers remember enough?",
       "paragraphs": [
-        "The authors examine features from models including ConvNeXt, CLIP, ir-CSN-152, TimeSformer, and other visual backbones. Their pretraining objectives differ. A frame classifier can encode objects and textures; an action-recognition model can encode movement; an image–text model can organize scenes through broader semantic associations. These capabilities may indirectly capture cues relevant to perceptual quality.",
-        "For example, a shaky handheld sports clip may still have recognizable objects in each frame, while its temporal representation reveals unstable motion. A static but heavily compressed scene has the opposite emphasis. Combining image and video features gives the predictor multiple ways to detect a quality problem.",
-        "The paper’s feature visualizations suggest that some frozen representations already separate videos with different MOS ranges better than others. This is evidence of useful structure, not proof that pretraining has learned a universal concept of quality. The downstream task still needs labels and a mechanism for reconciling incompatible feature spaces."
+        "The authors began with eight frozen image and video models and KoNViD-1k, a collection of 1,200 eight-second videos. Each video received an average of 114 votes. Their arithmetic mean gives the mean opinion score, or MOS, that the predictor ultimately needs to estimate.",
+        "The researchers divided the clips into six groups by MOS and used those labels to learn a distance measure with Large Margin Nearest Neighbor. The Davies–Bouldin Index then compared the spread within groups with the separation between their centers. A low index means the experiment could distinguish rating groups relatively cleanly in the resulting feature space.",
+        "Even models trained on ImageNet-22k differed considerably. ConvNeXt scored 0.62, Swin-B 0.72 and ViT-B 3.15. Sharing a pretraining collection gave little assurance that viewer ratings would be equally accessible in the resulting features.",
+        "The ratings helped construct this test. It tells us how well a supervised procedure could separate groups using the available representations. The authors suggest that action recognition might cultivate sensitivity to camera shake or motion blur. The clusters alone cannot tell us whether those particular cues drove the separation."
       ]
     },
     {
       "id": "projection",
-      "title": "Projecting frozen features into a shared space",
+      "title": "Two descriptions of an animal in motion",
       "paragraphs": [
-        "PTM-VQA keeps the pretrained backbones frozen. Clip-based models receive temporally sampled frames; frame-based models process individual frames and average their features. Each backbone then has a small trainable transformation consisting of two fully connected layers with normalization and GELU activations. These transformations map different feature dimensions into a common space.",
-        "The transformed vectors are combined through a weighted average, and a regression head predicts the score. Freezing the feature extractors avoids updating every large model for a relatively small quality dataset. It does not remove their inference cost: extracting several representations still requires running the selected backbones.",
-        "Fusion happens before the final regression head, with training constraints operating across representations. This lets the model learn a shared quality-aware description of each video before predicting its score."
+        "Follow the animal in the grass across Figure 3. The upper model sees a stretch of video together. The lower one sees individual frames, then averages their descriptions at the circle marked A. In the dashed matrix each column will represent the same footage as seen by a different model. The horizontal brace marks a relationship the final quality score alone would have little reason to enforce."
       ],
       "figure": {
         "src": "images/source/ptmvqa-1.webp",
         "alt": "PTM-VQA pipeline showing frame and clip models, transformation modules, weighted integration, quality regression, and ICID losses.",
-        "caption": "Figure 3 places the trainable transformation between frozen feature extractors and weighted fusion. The lower constraints align model outputs for one video and organize different videos by quality.",
+        "caption": "Follow the middle video across Figure 3. Each column in its dashed matrix comes from a different model. The horizontal brace marks agreement within a video, while the vertical brace marks comparisons across videos. The score emerges only after the columns are combined.",
         "sourceLabel": "Original paper, Figure 3",
         "sourceUrl": "https://openaccess.thecvf.com/content/CVPR2024/papers/Yuan_PTM-VQA_Efficient_Video_Quality_Assessment_Leveraging_Diverse_PreTrained_Models_from_CVPR_2024_paper.pdf"
       },
@@ -45,29 +45,32 @@
     },
     {
       "id": "geometry",
-      "title": "Aligning models within videos and separating quality groups",
+      "title": "What the final score cannot teach by itself",
       "paragraphs": [
-        "The Intra-Consistency and Inter-Divisibility loss addresses two distinct alignment problems. Intra-consistency encourages the transformed features from different models to point in similar directions for the same video, using cosine similarity. Without it, averaging vectors from unrelated representation spaces may discard useful information.",
-        "Inter-divisibility organizes different videos by quality. Because MOS is continuous rather than a category label, the authors divide score ranges into pseudo-clusters. A triplet-style objective encourages a video’s fused representation to be closer to its own quality-cluster center than to another cluster’s center. The centers provide a more stable target than arbitrary individual comparison clips.",
-        "Imagine a blurred landscape and a blurred indoor scene with similar ratings. A content classifier may place them far apart. The quality loss encourages the transformed features to recognize their comparable perceptual quality despite that semantic difference. At the same time, a sharp landscape should remain distinguishable from the blurred one. The binning is an approximation to a continuous judgment, and the paper finds that the choice of bins affects performance."
+        "Each frozen extractor has its own trainable transformation, built from two fully connected layers with normalization and GELU activations. The transformations produce vectors with 128 coordinates. Equal lengths make a weighted average possible. They say nothing about whether a particular coordinate in the image model’s description means anything like its counterpart in the video model’s description.",
+        "A single fully connected layer predicts quality from the integrated vector. A smooth L1 penalty checks the prediction against the viewer average. Many arrangements of the individual columns could produce the same score, including arrangements in which their contributions largely cancel.",
+        "The first part of the authors’ ICID objective checks the columns before they are combined. For each video, it rewards a high cosine similarity between each pair of transformed descriptions. The transformations learn to point in similar directions while the original recognizers keep their weights.",
+        "The vertical brace introduces a different question. Does the integrated description lie closer to the center of its own rating group than to another group’s center? The second constraint asks for a margin of 0.05. Using centers reduces the influence of an unusually chosen comparison clip, which might otherwise represent an entire quality level."
       ]
     },
     {
       "id": "selection",
-      "title": "Selecting and weighting backbones with the Davies–Bouldin Index",
+      "title": "How much influence to give each model",
       "paragraphs": [
-        "The authors use the Davies–Bouldin Index, or DBI, to assess how well features separate quality groups. A lower value indicates more compact, better-separated clusters. DBI helps select pretrained models, and inverse-DBI weighting gives more influence to models with better quality separation.",
-        "The selected ensemble varies by dataset. KoNViD-1k uses ConvNeXt, ir-CSN-152, and CLIP, with 0.66 million trainable parameters. LIVE-VQC uses CLIP and TimeSformer, with 0.30 million. YouTube-UGC uses four backbones and 0.86 million trainable parameters. Table 1 reports roughly two hours of training on a single GPU for these settings. These counts describe learned task-specific parameters, not the total size of all frozen models.",
-        "This dataset-specific selection is useful but also limits the claim of universality. A deployment with a different content or distortion distribution may need to revisit which features are most reliable."
+        "The authors use the Davies–Bouldin Index both to choose extractors and to weight their contributions in proportion to its reciprocal. A model whose features separated rating groups more cleanly gets more say. Keeping the selected models and weighting them equally provides a direct check on that decision.",
+        "For KoNViD-1k, the team chose ConvNeXt, ir-CSN-152 and CLIP with 16 frames per clip. The trainable transformations and predictor totaled 0.66 million parameters. Training took two hours. The frozen models still have to extract features when a new video arrives.",
+        "On a 20-second 1080p video at 30 frames per second, the authors report 0.14 seconds for that configuration. The YouTube-UGC setup took 1.20 seconds, with Video Swin-B added and twice as many frames sampled per clip. Both choices affect the cost of obtaining a score."
       ]
     },
     {
       "id": "evidence",
-      "title": "Benchmark correlations and dataset-specific limits",
+      "title": "The interaction that improved the ranking",
       "paragraphs": [
-        "On KoNViD-1k, PTM-VQA reports Pearson correlation 0.8718 and Spearman rank correlation 0.8568. Pearson measures agreement in the score relationship; Spearman measures agreement in ordering. On YouTube-UGC, the corresponding values are 0.8570 and 0.8578. The first three dataset experiments use repeated random 80/20 train–test splits, with averages over ten runs.",
-        "The results are less strong on LIVE-VQC: 0.8198 Pearson and 0.8110 Spearman, below Fast-VQA’s reported 0.844 and 0.823. The method therefore leads the paper’s dataset-size-weighted average without winning every dataset. Inverse-DBI weighting also helps unevenly: its LIVE-VQC Pearson result is slightly below equal weighting, while the YouTube-UGC improvement is clearer.",
-        "The approach is attractive when labels and training resources are limited and pretrained features are accessible. Its evidence supports a well-designed frozen-feature baseline with learned alignment. It does not establish that more backbones always help, that frozen features cover every distortion, or that a good benchmark correlation alone is sufficient for decisions about individual videos."
+        "The most informative comparison in Table 5 starts with the same KoNViD-1k predictor and changes what it learns about the columns. The authors averaged results over ten random 80/20 training and test splits. At inference they averaged predictions across four temporal clips with five spatial crops each.",
+        "Spearman correlation measures how closely the predicted ordering follows viewers’ ordering. Regression alone reached 0.7655. Asking descriptions of the same clip to agree raised it to 0.8299. Adding only the rating-group constraint to regression brought it to 0.7707. Together the constraints reached 0.8568.",
+        "The group constraint thus helped considerably more once the columns agreed. One plausible explanation is that group centers become more informative when each integrated vector combines descriptions already pointing in similar directions. The experiment establishes the interaction without identifying what those directions represent.",
+        "Changing the weights had a smaller effect. On KoNViD-1k, equal weights reached 0.8521 against 0.8568 for reciprocal weighting. On LIVE-VQC the ranking barely moved and Pearson correlation, which measures linear association with viewer scores, slipped slightly.",
+        "Even the choice of rating groups depends on the intended use. Moving from two to four groups improved Pearson correlation while worsening Spearman. Six groups, with broader intervals at the sparsely populated ends, did best on both. For someone sorting submissions, the ordering is the result to check. The most productive use of the scarce ratings here was to teach the different recognizers how to describe the same submission together."
       ]
     }
   ],
@@ -79,30 +82,67 @@
   ],
   "evidence": [
     {
-      "claim": "Frozen backbones, learned projections, weighted feature integration",
-      "location": "Sections 3.1–3.2, Figure 3",
+      "claim": "The puppy example illustrates how clear and blurred images can share an object label despite different quality judgments. No-reference assessment uses no pristine video.",
+      "location": "PDF p. 2 (2836), §1, puppy example and §2, VQA definition. PDF p. 6 (2840), §4.1, absence of pristine videos.",
       "source": "https://openaccess.thecvf.com/content/CVPR2024/papers/Yuan_PTM-VQA_Efficient_Video_Quality_Assessment_Leveraging_Diverse_PreTrained_Models_from_CVPR_2024_paper.pdf"
     },
     {
-      "claim": "Intra-consistency, quality pseudo-clusters, inverse DBI weighting",
-      "location": "Sections 3.3–3.4",
+      "claim": "KoNViD-1k contains 1,200 eight-second videos. MOS is the arithmetic mean of subjective judgments, with 114 votes per video on average.",
+      "location": "PDF pp. 1–2 (2835–2836), §1, dataset size and MOS definition. PDF p. 6 (2840), §4.1, KoNViD-1k description.",
       "source": "https://openaccess.thecvf.com/content/CVPR2024/papers/Yuan_PTM-VQA_Efficient_Video_Quality_Assessment_Leveraging_Diverse_PreTrained_Models_from_CVPR_2024_paper.pdf"
     },
     {
-      "claim": "Dataset-specific models and training costs",
-      "location": "Table 1",
+      "claim": "KoNViD-1k Spearman correlations were 0.7655 for regression alone, 0.8299 with intra-consistency, 0.7707 with inter-divisibility and 0.8568 with both. The gain from inter-divisibility was 0.0052 without intra-consistency and 0.0269 with it, calculated from the displayed values.",
+      "location": "PDF p. 8 (2842), §4.4, Table 5, rows 3, 4, 5 and 1 respectively, SRCC column. PDF pp. 6–7 (2840–2841), Table 1 and §4.2, three-model KoNViD-1k configuration.",
       "source": "https://openaccess.thecvf.com/content/CVPR2024/papers/Yuan_PTM-VQA_Efficient_Video_Quality_Assessment_Leveraging_Diverse_PreTrained_Models_from_CVPR_2024_paper.pdf"
     },
     {
-      "claim": "Correlation results and split protocol",
-      "location": "Section 4.1, Table 2",
+      "claim": "The authors examined eight frozen feature extractors using LMNN with six MOS groups on KoNViD-1k. ImageNet-22k models ConvNeXt, Swin-B and ViT-B had DBI values of 0.62, 0.72 and 3.15 respectively. Sensitivity to camera shake and motion blur is an author hypothesis.",
+      "location": "PDF pp. 3–4 (2837–2838), §3.1 and Figure 2, panels f, b and h and figure caption. PDF p. 6 (2840), §3.4, Eq. 7, interpretation of lower DBI.",
       "source": "https://openaccess.thecvf.com/content/CVPR2024/papers/Yuan_PTM-VQA_Efficient_Video_Quality_Assessment_Leveraging_Diverse_PreTrained_Models_from_CVPR_2024_paper.pdf"
     },
     {
-      "claim": "DBI gains differ by dataset",
-      "location": "Table 7",
+      "claim": "Figure 3 shows an animal in grass, clip and frame paths, the frame aggregation circle A, per-video matrices with model columns, horizontal and vertical braces, weighted integration, the prediction head and two loss paths.",
+      "location": "PDF p. 4 (2838), Figure 3 and §3.2, frame sampling and averaging, transformed features and Eq. 1. PDF pp. 5–6 (2839–2840), §3.3, model-wise and sample-wise constraints.",
+      "source": "https://openaccess.thecvf.com/content/CVPR2024/papers/Yuan_PTM-VQA_Efficient_Video_Quality_Assessment_Leveraging_Diverse_PreTrained_Models_from_CVPR_2024_paper.pdf"
+    },
+    {
+      "claim": "Each frozen extractor has a trainable transformation with two fully connected layers, each followed by normalization and GELU. Transformed vectors have 128 dimensions. A single fully connected layer predicts the score from their normalized weighted sum.",
+      "location": "PDF p. 4 (2838), §3.2, architecture and Eq. 1. PDF p. 7 (2841), §4.2, aligned dimension of 128.",
+      "source": "https://openaccess.thecvf.com/content/CVPR2024/papers/Yuan_PTM-VQA_Efficient_Video_Quality_Assessment_Leveraging_Diverse_PreTrained_Models_from_CVPR_2024_paper.pdf"
+    },
+    {
+      "claim": "ICID combines pairwise cosine agreement for transformed features of one video with a triplet comparison of the integrated feature to MOS cluster centroids. The authors motivate centroids by sensitivity to sampled outliers. The margin is 0.05 and training also uses smooth L1 regression.",
+      "location": "PDF pp. 5–6 (2839–2840), §3.3, Eqs. 2–6 and discussion of centroid substitution. PDF p. 7 (2841), §4.2, margin setting.",
+      "source": "https://openaccess.thecvf.com/content/CVPR2024/papers/Yuan_PTM-VQA_Efficient_Video_Quality_Assessment_Leveraging_Diverse_PreTrained_Models_from_CVPR_2024_paper.pdf"
+    },
+    {
+      "claim": "DBI guides model selection and reciprocal weighting. Equal versus inverse-DBI weighting yielded SRCC of 0.8521 versus 0.8568 on KoNViD-1k, 0.8446 versus 0.8578 on YouTube-UGC and 0.8107 versus 0.8110 on LIVE-VQC. LIVE-VQC PLCC was 0.8205 versus 0.8198.",
+      "location": "PDF p. 6 (2840), §3.4, Eq. 7 and aggregation discussion. PDF p. 8 (2842), §4.4, Table 7, all three dataset pairs.",
+      "source": "https://openaccess.thecvf.com/content/CVPR2024/papers/Yuan_PTM-VQA_Efficient_Video_Quality_Assessment_Leveraging_Diverse_PreTrained_Models_from_CVPR_2024_paper.pdf"
+    },
+    {
+      "claim": "KoNViD-1k used ConvNeXt, ir-CSN-152 and CLIP with 16 frames, 0.66 million trainable parameters and 2.00 hours of training. YouTube-UGC added Video Swin-B and used 32 frames. LIVE-VQC used CLIP and TimeSformer. Inference on a 1080p, 30 fps, 20-second video took 0.14 seconds for the KoNViD-1k configuration and 1.20 seconds for YouTube-UGC.",
+      "location": "PDF p. 6 (2840), Table 1, caption and dataset rows, Frames, Param, Time1 and Time2 columns. PDF pp. 6–7 (2840–2841), §4.2, model choices and sampling.",
+      "source": "https://openaccess.thecvf.com/content/CVPR2024/papers/Yuan_PTM-VQA_Efficient_Video_Quality_Assessment_Leveraging_Diverse_PreTrained_Models_from_CVPR_2024_paper.pdf"
+    },
+    {
+      "claim": "The first three datasets used ten random 80/20 train/test splits with mean PLCC and SRCC reported. Higher PLCC indicates closer linear association and higher SRCC indicates better ordering. Training used one Nvidia V100 for 60 epochs. Inference averaged four temporal clips with five spatial crops each.",
+      "location": "PDF pp. 6–7 (2840–2841), §§4.1–4.2, evaluation protocol, hardware and inference views. PDF p. 8 (2842), §4.4, default ablation configuration.",
+      "source": "https://openaccess.thecvf.com/content/CVPR2024/papers/Yuan_PTM-VQA_Efficient_Video_Quality_Assessment_Leveraging_Diverse_PreTrained_Models_from_CVPR_2024_paper.pdf"
+    },
+    {
+      "claim": "For two, four and six MOS groups on KoNViD-1k, PLCC/SRCC were 0.8277/0.8066, 0.8431/0.8012 and 0.8718/0.8568. Six groups retained unit intervals at the ends and half-point intervals from 2 to 4 because endpoint samples were sparse.",
+      "location": "PDF p. 8 (2842), §4.4, Table 6, all three rows and accompanying clustering discussion.",
       "source": "https://openaccess.thecvf.com/content/CVPR2024/papers/Yuan_PTM-VQA_Efficient_Video_Quality_Assessment_Leveraging_Diverse_PreTrained_Models_from_CVPR_2024_paper.pdf"
     }
   ],
-  "status": "complete"
+  "status": "complete",
+  "schematic": {
+    "src": "images/explainers/ptmvqa-editorial-plate.webp",
+    "alt": "A small dog is drawn sharply in one position and with directional motion traces in another.",
+    "caption": "AI-generated editorial illustration. A recognizer may identify the same subject in a sharp frame and a blurred one, even though viewers would judge their quality differently. The dog drawing illustrates why quality assessment needs to retain signals that classification can ignore.",
+    "sourceLabel": "Original research source",
+    "sourceUrl": "https://openaccess.thecvf.com/content/CVPR2024/papers/Yuan_PTM-VQA_Efficient_Video_Quality_Assessment_Leveraging_Diverse_PreTrained_Models_from_CVPR_2024_paper.pdf"
+  }
 }

@@ -1,35 +1,34 @@
 {
   "key": "instantvir",
   "title": "InstantViR: distilling video restoration into a streaming solver",
-  "standfirst": "InstantViR distills a video diffusion prior into a streaming solver, then confronts the decoder bottleneck that remains.",
-  "thesis": "Fast restoration requires amortizing inference, enforcing causal access, and accelerating the latent decoder, with measurable quality trade-offs.",
+  "standfirst": "InstantViR restores a block of video in one solver pass. Getting the pixels back fast enough for a live feed exposes a surprisingly large difference between enlarging footage and filling gaps.",
+  "thesis": "Distillation makes streaming restoration possible with cached history, while the faster autoencoder substantially reduces pixel fidelity in fourfold enlargement despite improving it in random inpainting.",
   "source": {
     "label": "InstantViR: Real-Time Video Inverse Problem Solver with Distilled Diffusion Prior",
-    "url": "https://arxiv.org/abs/2511.14208",
+    "url": "https://arxiv.org/abs/2511.14208v3",
     "kind": "paper"
   },
   "sections": [
     {
       "id": "section-1",
-      "title": "From iterative sampling to streaming reconstruction",
+      "title": "The first frame has to wait",
       "paragraphs": [
-        "A restoration system for live video cannot wait for a long denoising trajectory before displaying the next frame. Video diffusion models have strong learned knowledge of appearance and motion, but using that knowledge through repeated posterior sampling is expensive. Models trained for offline generation can also attend to future frames that a live stream has not delivered yet.",
-        "InstantViR changes both the computation and the temporal interface. A bidirectional video diffusion model acts as a teacher during training. A student learns to map degraded measurements directly to reconstructed video blocks in one forward pass, while attending only to the current block and previous blocks. The expensive optimization is amortized: its cost is paid during training and reused across subsequent inputs.",
-        "A second intervention replaces the video autoencoder. Once iterative diffusion is removed, decoding the student’s latent representation becomes a major part of the remaining runtime."
+        "Imagine watching an athlete pass behind a railing on a live feed. A few moments later the camera may have a clear view of the part of the stride that was hidden. A video restorer working on a recording can use that view to revise the earlier frame. A live viewer pays for every such glimpse into the future in delay.",
+        "There is another way to fall behind. A diffusion solver can spend so long revising a block of footage that more video arrives than it finishes. Even a solver with perfect access to the past would eventually leave the viewer watching an increasingly old picture.",
+        "InstantViR moves repeated consultation with a video diffusion model into training. At playback, a student processes each block once and saves information for the next. That change exposes an expense easily overlooked when denoising dominates the calculation. Somebody still has to turn the student’s compressed representation into pictures."
       ]
     },
     {
       "id": "section-2",
-      "title": "Combining measurement fidelity with a video prior",
+      "title": "What survives a second pass through the damage?",
       "paragraphs": [
-        "The method starts from a Bayesian inverse problem. The measurement model describes how a clean video would be blurred, masked, or downsampled. The video prior describes which candidate videos look plausible. Training a conditional student to approximate the posterior leads to an objective combining measurement fidelity with a regularizer derived from the frozen teacher.",
-        "For inpainting, imagine that half the observed pixels are missing. Reapplying the mask to the restored video should reproduce the visible pixels. That constraint alone says little about the missing half. The teacher supplies a learned preference for coherent video structure there. For deblurring, the corresponding check blurs the reconstruction and compares it with the observed blurred input.",
-        "Figure 2 shows this division directly: the data-likelihood branch evaluates consistency with the known operator, while the distillation branch evaluates the reconstruction through a video diffusion prior and an auxiliary score network. The paper approximates the prior objective using score-based training; it does not compute an exact posterior distribution. A single feed-forward result should therefore be understood as a learned approximation, not an exact solution to every inverse problem."
+        "Look at the animal beside the candle in Figure 2. Much of its face is missing from the upper-left input. The student proposes a recognizable face near the middle. Follow that proposal upward and imagine covering exactly the same regions again. A good completion should reproduce the visible parts of the input. A great many different faces would pass that test.",
+        "The authors can repeat the damage because they generate it during training with a known operation. Clean clips supply the raw material. The loss never asks the student to reproduce a particular clean clip directly. This makes the upward route useful for checking consistency with the observation, while leaving the student considerable freedom wherever the observation is silent."
       ],
       "figure": {
         "src": "images/source/instantvir-1.webp",
         "alt": "Single-step training and causal inference",
-        "caption": "Figure 2. The upper panel separates measurement consistency from teacher-prior supervision. The lower panel shows causal block processing and KV reuse; the student does not run the teacher’s iterative sampler at inference.",
+        "caption": "Figure 2. Follow the reconstruction upward to the measurement loss and rightward toward the diffusion networks. Both paths teach the solver. In the lower panel, only the solver repeats across blocks, with cached attention information passing from one block to the next.",
         "sourceLabel": "Original paper, Figure 2",
         "sourceUrl": "https://arxiv.org/abs/2511.14208"
       },
@@ -37,73 +36,133 @@
     },
     {
       "id": "section-3",
-      "title": "Causal blocks and their buffering cost",
+      "title": "What the teacher contributes before playback",
       "paragraphs": [
-        "The student uses bidirectional attention inside the current temporal block and causal attention across blocks. It can combine all frames already present in the current block, then reuse keys and values from previously reconstructed blocks through a KV cache. It never needs to read an unseen future block.",
-        "Blockwise operation preserves local motion relationships and reduces repeated computation, but introduces a buffering interval. Frames per second measures throughput; it does not by itself specify first-frame latency, capture-to-display delay, or the effect of the chosen block size.",
-        "The teacher remains bidirectional during training. That asymmetry is intentional: the student receives training signals from a model with richer temporal context, while its deployed attention mask enforces the streaming constraint. The challenge is transferring the teacher’s useful video statistics without also transferring its dependence on future observations."
+        "The other route in the upper panel brings in Wan2.1-1.3B, a frozen video diffusion model. For random inpainting the authors mask half of the compressed representation and restrict the teacher’s prior loss to the missing regions. There the student gets advice about what a likely video would contain precisely where repeating the damage cannot expose a bad guess.",
+        "Equation 7 expresses the two demands as a measurement penalty and a divergence from the video prior. To estimate the latter, the researchers add noise to a latent and compare two estimates of the direction toward more probable examples. The teacher supplies one. An auxiliary network learns the corresponding direction for the student’s own outputs. Their weighted squared disagreement supplies the training signal in Equation 8.",
+        "The lower panel shows what remains at inference. Attention queries in a new block can retrieve keys and values saved from earlier blocks. Caching those representations saves the student from processing the same history again. It cannot consult a later block.",
+        "The exact boundary matters for a live viewer. The reported block contains three frames with unrestricted attention inside it. The first frame can benefit from information in the third and must wait for it to arrive. Even a solver that handles incoming footage comfortably on average incurs that initial wait."
       ]
     },
     {
       "id": "section-4",
-      "title": "Adapting the teacher to a faster autoencoder",
+      "title": "Why a faster decoder complicates training",
       "paragraphs": [
-        "The original autoencoder leaves the distilled model at roughly fourteen frames per second in the reported benchmark. Replacing it with LeanVAE offers a faster encoder-decoder pair, but latent vectors from two different autoencoders need not mean the same thing. Applying the teacher’s score model directly to the new latent space would ask it to evaluate unfamiliar coordinates.",
-        "InstantViR addresses this mismatch during training by decoding the student’s new latent into pixels and re-encoding those pixels with the teacher’s original encoder. The teacher regularizer is then evaluated in its familiar latent space. At inference, the fast student and new decoder remain, without the teacher-side conversion path.",
-        "The teacher-side conversion is paid for during training and disappears at deployment. Changing representations still affects reconstruction quality, as the accelerated model’s results show."
+        "Once the repeated solver passes disappear, the authors identify the video decoder as the bottleneck. Standard InstantViR shares the teacher’s WanVAE autoencoder. InstantViR † adopts LeanVAE, changing the coordinates in which the student represents video as well as the operation that produces the final pixels.",
+        "A teacher trained to judge noisy WanVAE representations has no reason to interpret a LeanVAE coordinate correctly. Even if the two decoders could reproduce identical pictures, their internal descriptions of those pictures might differ substantially.",
+        "Equation 11 uses the picture itself to translate between them. During training the accelerated student decodes its prediction with LeanVAE, then the frozen WanVAE encoder compresses those pixels again. The researchers add noise and compare scores in the teacher’s familiar coordinates. Gradients travel back through the conversions while the autoencoders stay fixed.",
+        "The standard student can skip the translation. At playback both students dispense with teacher scoring, so the accelerated version can release the pixels as soon as LeanVAE finishes decoding them."
       ]
     },
     {
       "id": "section-5",
-      "title": "Throughput and reconstruction quality",
+      "title": "Enough frames per second for which task?",
       "paragraphs": [
-        "Table 1 reports 35.56 FPS for the LeanVAE variant, compared with 13.91 FPS for the original-VAE student and 0.29 FPS for SVI. The evaluation processes videos at 832 × 480. The abstract mentions A100 hardware, while Section 4.1 specifies a single A800 80 GB GPU for FPS measurement; that inconsistency should be retained when interpreting the speed claim.",
-        "The evaluation uses a held-out Open-Sora set and REDS30 for generalization. Table 1 reports lower Fréchet Video Distance for the accelerated model than SVI across inpainting, super-resolution, and deblurring. FVD measures video-distribution similarity and is influenced by temporal and visual properties; it is not a direct guarantee that every frame is faithful or flicker-free.",
-        "The spatial results are mixed in a way the headline obscures. In Table 2, four-times super-resolution PSNR is 34.91 dB with the original VAE but 27.04 dB with LeanVAE; VISION-XL reaches 35.69 dB. Conversely, accelerated inpainting reaches 31.78 dB compared with 30.54 dB for the original-VAE student. The fast variant cannot be described as uniformly matching its slower counterpart."
+        "Table 1 of version 3 reports 35.56 frames per second for InstantViR †, 13.91 for InstantViR and 0.29 for SVI. Only the accelerated student clears the average rate of a 30-frame-per-second feed. Section 4.1 specifies a single 80 GB A800, while the abstract associates the faster rate with A100 GPUs. The paper gives neither precise timer boundaries nor capture-to-display delay.",
+        "The evaluation covers 500 held-out Open-Sora videos and zero-shot transfer to REDS30 at 832 × 480. The tables give a single set of results per task without separate dataset columns. For fourfold enlargement, the authors downsample in pixel space with antialiasing before encoding the smaller video.",
+        "Here the faster student gives up 7.87 dB of PSNR, falling from 34.91 to 27.04 dB. That is a substantial increase in squared pixel error. Perceptual distance to the reference barely changes and slightly favors the accelerated version, with LPIPS of 0.22 against 0.23.",
+        "Filling random gaps reverses the pixel result. With half the latent masked, the faster student raises PSNR from 30.54 to 31.78 dB. Fréchet Video Distance also falls from 136.06 to 132.59, indicating a closer match between video distributions. Neither structural similarity nor LPIPS improves on this task."
       ]
     },
     {
       "id": "section-6",
-      "title": "Training data, compute, and degradation assumptions",
+      "title": "Where to look for the lost detail",
       "paragraphs": [
-        "The training objective does not require clean target videos paired with each degraded measurement. Nevertheless, the reported experiment starts from 6,000 Open-Sora clips and generates measurements using known operators. “Paired-data-free” describes how supervision is used, not an absence of training video, a lack of degradation assumptions, or training without substantial compute. The paper reports two weeks on eight A100 GPUs.",
-        "Known degradation operators also distinguish these experiments from blind restoration of arbitrary internet video. A solver trained around masking or a specified blur model needs further validation when the actual corruption is unknown, nonlinear, or changes over time. Text guidance adds another distinction: it can produce plausible edits in missing regions, but those edits are not recovered evidence of what the original scene contained.",
-        "The choice between decoders therefore depends on the application. A live preview may favor throughput; an archival reconstruction may value the original decoder’s super-resolution fidelity enough to accept lower speed."
+        "The authors report two weeks of training on eight A100 GPUs using 6,000 Open-Sora clips. That investment buys a solver for measurements it knows how to reproduce. A new source of damage would require checking whether the training operation still describes what reaches the player.",
+        "For enlargement, a useful diagnostic would send clean footage through each autoencoder alone. That would reveal how much detail an otherwise perfect solver could expect to preserve. The authors suspect a mismatch between latent distributions, and the students also trained with different batch sizes.",
+        "For the random masks used in the paper, the faster student both kept up a higher frame rate and recovered the missing pixels more accurately. Enlarging a live sports feed poses a different tradeoff. A player can take advantage of the higher throughput, but the measured loss in pixel fidelity is large, and the first frame still waits for the rest of its block."
       ]
     }
   ],
   "references": [
     {
-      "label": "Original paper",
-      "url": "https://arxiv.org/abs/2511.14208"
+      "label": "Read the version discussed here (arXiv 2511.14208v3)",
+      "url": "https://arxiv.org/abs/2511.14208v3"
     }
   ],
   "evidence": [
     {
-      "claim": "Variational objective and causal block structure",
-      "location": "Sections 3.1–3.2; Figure 2",
-      "source": "https://arxiv.org/abs/2511.14208"
+      "claim": "The standard InstantViR uses WanVAE and averages 13.91 FPS. Accelerated InstantViR † uses LeanVAE and averages 35.56 FPS. Both use a single solver pass per block. The accelerated rate exceeds 30 FPS on average.",
+      "location": "v3 Section 3.3, Section 4.2 and Table 1, InstantViR and InstantViR † rows. Supplementary Sections 1 and 2, Algorithm 2, lines 4–20.",
+      "source": "https://arxiv.org/html/2511.14208v3"
     },
     {
-      "claim": "Teacher-space latent adaptation",
-      "location": "Section 3.3; Equation 11",
-      "source": "https://arxiv.org/abs/2511.14208"
+      "claim": "The authors identify the video decoder as the limiting component after distillation. The comparison changes the autoencoder and training configuration, so it does not isolate decoder runtime.",
+      "location": "v3 Section 3.3, opening paragraphs and LeanVAE discussion. Supplementary Section 1, Hyperparameters, batch sizes 2 and 4.",
+      "source": "https://arxiv.org/html/2511.14208v3"
     },
     {
-      "claim": "FPS, resolution, GPU discrepancy",
-      "location": "Table 1; Abstract; Section 4.1",
-      "source": "https://arxiv.org/abs/2511.14208"
+      "claim": "Figure 2 shows an obscured animal beside a candle, a reconstruction, a data-likelihood branch, diffusion distillation with an auxiliary network and frozen video prior, and sequential inference blocks joined by KV caches.",
+      "location": "v3 main Figure 2, upper Training panel and lower Inference panel. Section 3.1, Equations 7–8, and Section 3.2, Equations 9–10.",
+      "source": "https://arxiv.org/html/2511.14208v3"
     },
     {
-      "claim": "34.91 to 27.04 dB SR trade-off",
-      "location": "Table 2",
-      "source": "https://arxiv.org/abs/2511.14208"
+      "claim": "The frozen prior is Wan2.1-1.3B. The variational objective combines expected negative log likelihood with a prior divergence approximated by weighted squared score differences on noisy latents. An auxiliary network learns the student score.",
+      "location": "v3 Section 4.1, Datasets and Base Model. Section 2.1, Equation 3. Section 3.1, Equations 5–8. Supplementary Algorithm 1, lines 3 and 18–24.",
+      "source": "https://arxiv.org/html/2511.14208v3"
     },
     {
-      "claim": "6000 clips and training budget",
-      "location": "Section 4.1",
-      "source": "https://arxiv.org/abs/2511.14208"
+      "claim": "Random inpainting uses a 50% binary mask in latent space, with the prior loss restricted to masked regions.",
+      "location": "v3 Supplementary Section 1, Forward Operators, Random Inpainting, and Hyperparameters, inpainting-specific prior loss.",
+      "source": "https://arxiv.org/html/2511.14208v3"
+    },
+    {
+      "claim": "Attention is bidirectional within a block and causal across blocks. The reported block size is 3 frames. Inference reuses cached keys and values from past blocks. Waiting for a complete three-frame block is a consequence of this design.",
+      "location": "v3 Section 3.2, Equations 9–10. Supplementary Section 1, Hyperparameters, block size of 3 frames. Supplementary Section 2, Algorithm 2, lines 3–19.",
+      "source": "https://arxiv.org/html/2511.14208v3"
+    },
+    {
+      "claim": "The accelerated student decodes LeanVAE latents to pixels and re-encodes them with the frozen WanVAE encoder before adding noise and computing scores. Standard WanVAE training skips this conversion. Neither inference path requires teacher scoring.",
+      "location": "v3 Section 3.3, Equation 11 and mapping immediately below it. Supplementary Section 2, Training Protocol and VAE Alignment, Algorithm 1, lines 3 and 9–21, and Algorithm 2, lines 4–20.",
+      "source": "https://arxiv.org/html/2511.14208v3"
+    },
+    {
+      "claim": "Evaluation uses 500 held-out Open-Sora videos and REDS30 for zero-shot generalization at 832 × 480. The quantitative tables do not break out results by dataset. Fourfold super-resolution uses anti-aliased pixel-space downsampling followed by latent encoding.",
+      "location": "v3 Section 4.1, Datasets and Base Model. Tables 1 and 2, column headers. Supplementary Section 1, Forward Operators, 4 × Super-Resolution.",
+      "source": "https://arxiv.org/html/2511.14208v3"
+    },
+    {
+      "claim": "For 4× super-resolution, higher PSNR is better. VISION-XL scores 35.69 dB, InstantViR 34.91 dB, SVI 33.85 dB and InstantViR † 27.04 dB. The two student scores differ by 7.87 dB. Lower LPIPS is better, with 0.23 for InstantViR and 0.22 for InstantViR †.",
+      "location": "v3 Table 2, 4 × Super-Resolution, PSNR ↑ and LPIPS ↓ columns, VISION-XL, SVI and both InstantViR rows. Difference calculated as 34.91 − 27.04 = 7.87 dB.",
+      "source": "https://arxiv.org/html/2511.14208v3"
+    },
+    {
+      "claim": "For 50% random inpainting, PSNR rises from 30.54 dB for InstantViR to 31.78 dB for InstantViR †.",
+      "location": "v3 Table 2, 50% Random Inpainting, PSNR ↑ column, both InstantViR rows.",
+      "source": "https://arxiv.org/html/2511.14208v3"
+    },
+    {
+      "claim": "Lower FVD indicates closer video-distribution agreement. Standard and accelerated FVD scores are respectively 136.06 and 132.59 for inpainting, 110.51 and 103.45 for deblurring, and 153.13 and 156.43 for super-resolution.",
+      "location": "v3 Section 4.1, Metrics. Table 1, FVD ↓ columns, InstantViR and InstantViR † rows.",
+      "source": "https://arxiv.org/html/2511.14208v3"
+    },
+    {
+      "claim": "SVI averages 0.29 FPS against 13.91 and 35.56 FPS for the students. The metrics protocol specifies a single NVIDIA A800 80 GB GPU, while the abstract associates over 35 FPS with A100 GPUs.",
+      "location": "v3 Table 1, Avg. FPS ↑ column, SVI and both InstantViR rows. Section 4.1, Metrics, criterion 4. Abstract, speed claim.",
+      "source": "https://arxiv.org/html/2511.14208v3"
+    },
+    {
+      "claim": "The published inference procedure includes encoding or embedding, a deterministic student pass at timestep zero, attention cache reads and updates, decoding and yielding a block. The speed metric is average inference FPS, with no explicit start and stop points or capture-to-display measurement.",
+      "location": "v3 Supplementary Section 2, Algorithm 2, lines 5–20. Main Section 4.1, Metrics, criterion 4, and Table 1, Avg. FPS ↑.",
+      "source": "https://arxiv.org/html/2511.14208v3"
+    },
+    {
+      "claim": "Training used 6,000 Open-Sora-v1.1 clips and took two weeks on 8 NVIDIA A100 GPUs. Known operators generated measurements on the fly. Clean footage was excluded from loss computation as a target.",
+      "location": "v3 Section 4.1, Datasets and Base Model. Supplementary Section 1, Implementation Details and Forward Operators. Algorithm 1, lines 5–10 and 18–24.",
+      "source": "https://arxiv.org/html/2511.14208v3"
+    },
+    {
+      "claim": "The authors identify latent distribution shift as a possible remaining limitation. Training batch sizes were 2 for WanVAE and 4 for LeanVAE. The clean autoencoder comparison is a proposed diagnostic.",
+      "location": "v3 Section 5, Limitations and Future Directions. Supplementary Section 1, Hyperparameters, final paragraph.",
+      "source": "https://arxiv.org/html/2511.14208v3"
     }
   ],
-  "status": "complete"
+  "status": "complete",
+  "schematic": {
+    "src": "images/explainers/instantvir-editorial-plate.webp",
+    "alt": "An athlete moves behind a railing in a film strip that ends in blank, unavailable frames.",
+    "caption": "AI-generated editorial illustration. The film strip illustrates the causal constraint: when an occluder hides part of the current frame, the restorer cannot ask a future frame to fill it in before producing the current output.",
+    "sourceLabel": "Original research source",
+    "sourceUrl": "https://arxiv.org/abs/2511.14208v3"
+  }
 }

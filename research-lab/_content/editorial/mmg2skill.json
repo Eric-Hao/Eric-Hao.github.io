@@ -1,8 +1,8 @@
 {
   "key": "mmg2skill",
   "title": "MMG2Skill: revising agent procedures from execution",
-  "standfirst": "MMG2Skill separates access to instructions from the harder work of grounding, revising, and knowing when to stop following them.",
-  "thesis": "MMG2Skill turns public tutorials into editable procedures with applicability conditions, visible state cues, and completion checks.",
+  "standfirst": "A Minecraft agent can make a stick on one attempt and spend its next attempt searching for wood. How much credit for success belongs to the recipe, and how much to knowing when to stop?",
+  "thesis": "Turning execution mistakes into procedural checks helped agents use guides, while retaining an apparent success proved especially valuable when later attempts could undo the gain.",
   "source": {
     "label": "Findings of the Association for Computational Linguistics: EMNLP 2026",
     "url": "https://aclanthology.org/2026.findings-emnlp.523/",
@@ -11,26 +11,27 @@
   "sections": [
     {
       "id": "gap",
-      "title": "Applying a guide to the current state",
+      "title": "The stick is already within reach",
       "paragraphs": [
-        "A Minecraft agent is asked to craft sticks with bamboo available. It searches for wood instead, following a familiar wooden-plank recipe until its step budget runs out. The relevant guide describes the bamboo route, but the agent’s existing task prior pulls it elsewhere. This example from MMG2Skill captures a recurring problem: knowing that instructions exist does not ensure that an agent applies the right procedure to its current state.",
-        "Human tutorials leave considerable work to their readers. They assume prerequisites, omit checks that seem obvious, mix related tasks, and describe recovery steps that may cease to apply after a mistake. A screenshot can show where a button was, without specifying how to recognize the equivalent state now. The paper asks whether agents can turn this material into procedures that remain useful during execution and improve after observed failures.",
-        "The proposed system keeps the underlying vision-language model fixed. What changes is a written skill: procedural context supplied to the agent. The distinction matters because “self-evolving” here refers to editing an external artifact across attempts, not continually training model weights or demonstrating autonomous improvement across arbitrary new tasks."
+        "Claude Sonnet 4.6 spent its entire 60-step Minecraft allowance looking for wood to make a stick. Its inventory contained 32 bamboo. With a procedure drawn from a guide, the same model found the bamboo, arranged it vertically and collected a stick at step 29. A human teaching the recipe might reasonably stop there. An agent preparing instructions for its next attempt still has to decide how it knows the recipe worked.",
+        "A filled crafting grid establishes that the ingredients went in. An empty grid could mean the agent took them out again. Seeing the stick in inventory as well gives the agent a useful test of completion. Sonnet reported both observations on the next step.",
+        "MMG2Skill turns distinctions like these into instructions that can change between attempts. That creates an opportunity to learn from a mistake and a separate opportunity to recognize a result worth keeping."
       ],
       "intro": true
     },
     {
       "id": "artifact",
-      "title": "Constructing and revising SKILL.md",
+      "title": "What would make “wait” a useful instruction?",
       "paragraphs": [
-        "MMG2Skill begins with a task-relevant public guide, represented primarily as HTML plus images. A construction step turns it into an editable SKILL.md document. Conceptually, each skill contains a reusable procedure, applicability conditions, expected-state cues, and recovery knowledge. These are organizational requirements rather than a rigid four-field file format.",
-        "The resulting document accompanies the task and recent observation–action history throughout execution. It can tell the agent not only what action usually comes next, but what must already be true and what visible result should follow. For a crop-and-save workflow, for example, completing the visual edit and verifying the output file are different obligations. The paper’s GIMP case shows revision adding the missing file-verification requirement after a failed rollout.",
-        "After an attempt, an analyzer reads the task and agent-visible trajectory. It identifies what worked, where execution diverged, and whether the visible evidence suggests success. A refiner then edits the skill using that diagnosis, earlier diagnoses, and the original guide. Keeping the guide available lets the system recover details lost during extraction; retaining earlier diagnoses helps avoid undoing previous fixes."
+        "Follow the skill document through Figure 3. At each decision the model reads the task, its recent observations and actions, and a SKILL.md describing when to use a procedure, what to expect and how to recover. The next Minecraft attempt preserves the available items but shuffles their slots. A record of where the bamboo happened to be would quickly lose its value.",
+        "A desktop example shows why even a sensible instruction can need revision. Sonnet ran a GIMP command to remove the top 20% of an image and declared success before cropped.png appeared. The procedure already told it to wait.",
+        "The revision explained that processing could take two to four minutes, described the shell prompt that would signal the command had returned and required a file of nonzero size. The next attempt earned full credit after the first earned none. Another try alone might also have helped.",
+        "The model makes these edits without changing its weights. As analyst it sees the task and visible execution record, reading long attempts in chunks with a running summary. It receives neither the skill nor the grade. As reviser it can compare all previous diagnoses with the original guide and current procedure. That division lets it discover that a file was missing before looking up what the instructions said about waiting."
       ],
       "figure": {
         "src": "images/source/mmg2skill-1.webp",
         "alt": "A three-stage pipeline extracts guides into skills, executes with them, and revises them from observed trajectories.",
-        "caption": "Figure 3: construction, execution, and revision modify the skill cache while keeping the model fixed. The feedback channel is the observed trajectory, not the benchmark score.",
+        "caption": "The arXiv version’s Figure 3 shows the skill document moving through the three stages. Follow the diagnosis back to the reviser to see how an observation can change the next attempt’s instructions. Figure 3 in the final Findings paper describes the same feedback path.",
         "sourceLabel": "Paper, Figure 3",
         "sourceUrl": "https://arxiv.org/abs/2606.01993"
       },
@@ -38,29 +39,29 @@
     },
     {
       "id": "boundary",
-      "title": "Evaluation with agent-visible feedback",
+      "title": "What the screen can establish",
       "paragraphs": [
-        "The benchmark contains 130 tasks: 40 desktop GUI tasks based on OSWorld, 30 Minecraft tasks based on OpenHA in MineStudio, and 60 strategy tasks in Doudizhu and Mahjong using RLCard. All main tasks are selected so that success can be inferred from the visible trajectory or public final state. Guides are task-relevant, but exclude gold action sequences, benchmark scores, and environment-specific solution traces.",
-        "This boundary is central to the method. The offline evaluator can measure success, but neither the analyzer nor the refiner receives that score. The six tested backbones each handle their own construction, execution, analysis, and refinement, without a separately stronger model supplying diagnoses. Main results allow up to five attempts and return the first attempt judged likely successful, or the fifth if none triggers.",
-        "A separate No-Limit Hold’em diagnostic is excluded from the main strategy evaluation because payoff can depend on unseen opponent cards. That is a useful limit on the claim: observable confidence is not a substitute for a hidden outcome. A deployment using this approach must determine whether the available evidence actually supports its stopping decision."
+        "The researchers chose 130 tasks where a reviewer could in principle infer the outcome from observations or the public final state. They included 40 OSWorld tasks, 30 OpenHA Minecraft tasks in MineStudio and 60 RLCard hands divided equally between Doudizhu and Mahjong.",
+        "The team supplied relevant public guides in advance, excluding benchmark solutions and hidden labels. Selecting reliable sources remains outside the experiment. Although the main HTML condition generally included images, redundant wiki icons prompted the team to remove all image references from Minecraft guides. The agent read the recipe as text and interpreted the game screen visually.",
+        "Even a successful file check can answer too narrow a question. Sonnet listed a document and PDF inside a ZIP archive prepared for an essay submission. The analyst considered that convincing. The benchmark awarded zero. The trace leaves the unmet requirement unidentified, so a reviser relying on that diagnosis could preserve a faulty submission procedure."
       ]
     },
     {
       "id": "ablation",
-      "title": "Contributions of extraction and revision",
+      "title": "Give both agents the same mistakes",
       "paragraphs": [
-        "The headline comparison is positive in all 18 model–domain combinations. Across the three domains, macro-average improvements over vanilla agents range from 12.8 to 25.3 percentage points. These are domain-macro averages, not a task-count-weighted score, and the five-attempt revision procedure has additional computation beyond a vanilla rollout.",
-        "The ablation explains why simply attaching a guide is insufficient. Averaged across models, raw-guide prompting scores 42.79 on GUI against 42.74 for vanilla, but falls from 43.89 to 42.22 on Game and from 46.67 to 45.14 on Strategy. Structured extraction without revision reaches 51.08 on GUI, yet only matches vanilla at 43.89 on Game. Full MMG2Skill reaches 55.67, 66.11, and 61.67 respectively.",
-        "This pattern suggests different bottlenecks. Many GUI instructions become useful once organized into actionable steps. Recipes and strategy advice require more adaptation to inventory, spatial state, or the current hand. In the latter domains, most of the improvement appears only after execution exposes a mismatch. The interpretation is plausible, but the domain averages should not be mistaken for proof that every individual task needs the same stage."
+        "Would the agent do just as well with the guide and a list of everything it got wrong? The closest control appends accumulated diagnoses to the raw guide. Both groups use the same analyst, stopping rule and allowance of five attempts, with 60 steps apiece in Minecraft.",
+        "Across the mining, crafting and smelting tasks, MMG2Skill led that control in cumulative success at the five-attempt limit by 16.67 percentage points for Kimi-K2.6 and 6.67 for Qwen3.6-Plus. The authors suggest that corrections become easier to use when attached to decisions about inventory, order and recovery. The experiment removes initial skill construction along with subsequent revision, leaving their individual contributions uncertain.",
+        "The table below poses a different question. How much does a guide help at each stage? Compare the first two columns on Game, where simply supplying the raw guide leaves the mean slightly lower. The last column includes both revision and a choice of which attempt to keep. Scores follow the EMNLP 2026 Findings paper. The original diagrams shown here come from the preprint."
       ],
       "table": {
-        "caption": "Domain scores averaged across six backbones; higher is better.",
+        "caption": "Mean task scores across six models in the main HTML guide experiment. Higher scores indicate better performance.",
         "headers": [
           "Domain",
-          "Vanilla",
-          "Raw guide",
-          "Extraction only",
-          "Full loop"
+          "No guide (%)",
+          "Raw guide (%)",
+          "Initial skill (%)",
+          "MMG2Skill (%)"
         ],
         "rows": [
           [
@@ -85,23 +86,22 @@
             "61.67"
           ]
         ],
-        "note": "Table 2. Extraction-only is attempt 1; the full loop uses analyzer-selected early stopping within five attempts. The table reports point estimates without uncertainty intervals; the gains combine skill revision with additional attempts, rather than isolating revision under a single-rollout budget."
+        "note": "Final Findings paper, Table 2. Initial skill uses the first attempt. MMG2Skill keeps the first likely success within five attempts or the fifth attempt if none qualifies. The last two columns differ in both the available attempts and how the agent uses feedback."
       }
     },
     {
       "id": "stop",
-      "title": "Early stopping and the reliability of revision",
+      "title": "The value of keeping a good attempt",
       "paragraphs": [
-        "A skill editor can make a correct procedure worse. It may diagnose an ambiguous failure incorrectly, overfit to a particular game state, or replace useful guidance with a vague rule. Accordingly, the paper distinguishes always taking the latest attempt from stopping when the analyzer first sees convincing completion evidence. For the offline comparison, both policies are replayed on the same traces, which continue beyond would-be stopping points.",
-        "At five attempts, the six-model Game average is 66.1 under early stopping but 47.8 when always taking the final attempt. GUI is approximately 55.7 under both views. Retaining a successful outcome is therefore part of the algorithm. These traces provide no evidence that continued revision will converge to a better procedure.",
-        "The analyzer is also imperfect. Its early-stop precision is 74.16% on GUI, 87.02% on Game, and 84.56% on Strategy. A signal with roughly three-quarter precision still produces false declarations of completion. Strategy recall is 70.79%, so some successful attempts are missed. The authors report 25.44–52.92% fewer attempts and 23.60–41.77% fewer model calls relative to always running all five MMG2Skill attempts, not relative to vanilla agents.",
-        "The remaining failures include incorrect screen grounding, exhausted interaction budgets, wrong diagnoses, and failure to follow a revised decision rule. A well-written procedure does not remove the need for reliable perception and action. Nor does this evaluation establish that task-specific edits transfer safely to unrelated tasks or that an unbounded skill collection remains coherent.",
-        "The GIMP example makes the scope of repair concrete: a missing output-file check can be added to the procedure after a failed attempt. An incorrect screen interpretation or a wrong completion judgment can still defeat that improved procedure. The reported gains depend on both editing the skill and deciding which execution result to retain."
+        "The researchers continued recording attempts after the analyst first called success. That allowed them to change the selection rule without changing a single action. Take the first apparent success, falling back to the fifth attempt, and the six-model Minecraft mean reaches 66.1%. Always take the fifth and it falls to 47.8%.",
+        "Figure 5 in the published paper gives that 18.3-point gap. On desktop tasks the same switch barely changes the mean. The two kinds of marks in Figure 4 below help explain how the gap can open. Once the analyst has called success, the case stays in the cumulative bars. The score for the latest attempt can still fall.",
+        "A separate diagnostic on 150 No-Limit Hold’em hands exposes the risk of trusting that call when opponents’ cards can stay hidden. The analyst signalled success in 74.2% of cases. Only 9.9% of positive judgments corresponded to a positive payoff.",
+        "For a procedure writer, the stick in inventory is doing double duty. It tells the agent which action finished the recipe and gives it grounds to stop. To find out whether the revised instructions will reliably work tomorrow, the informative test would start again with shuffled slots and score that fresh attempt."
       ],
       "figure": {
         "src": "images/source/mmg2skill-2.webp",
         "alt": "Per-attempt scores and cumulative success-trigger rates for two backbones across GUI, Game, and Strategy.",
-        "caption": "Figure 4: stronger initial performance and gains from revision vary by domain. Score curves and cumulative trigger bars measure different quantities and use separate axes.",
+        "caption": "In the arXiv version’s Figure 4, read GPT-5.5 and Qwen3.6-Plus scores against the left axis and cumulative success judgments against the right. Rising bars alone cannot establish better execution. The final Findings paper presents comparable curves in Figure 4 and compares the two selection rules directly in Figure 5.",
         "sourceLabel": "Paper, Figure 4",
         "sourceUrl": "https://arxiv.org/abs/2606.01993"
       }
@@ -119,30 +119,102 @@
   ],
   "evidence": [
     {
-      "claim": "130 tasks, success-inferable restriction, public guide controls",
-      "location": "§2, pp.2–3; Figure 2",
-      "source": "https://arxiv.org/abs/2606.01993"
+      "claim": "The six-model Game mean at five attempts is 66.1% with early stopping and 47.8% with the fifth attempt, a difference of 18.3 percentage points from the plotted values. GUI rounds to 55.7% under both rules.",
+      "location": "§4.5, p. 10968 and Figure 5, p. 10969, Game and GUI panels at K = 5.",
+      "source": "https://aclanthology.org/2026.findings-emnlp.523.pdf"
     },
     {
-      "claim": "Fixed model, trajectory-only analyzer, history-aware refiner",
-      "location": "§3.1–3.2, pp.3–5",
-      "source": "https://arxiv.org/abs/2606.01993"
+      "claim": "Offline traces continue beyond the first likely success. Early stopping returns that attempt or the final attempt if none triggers. Full-run selects the latest attempt from the same traces. The main budget is five.",
+      "location": "§3.2, p. 10965, Algorithm 1 and §4.1, p. 10966, §4.5, p. 10968 and Algorithm 2, p. 10973.",
+      "source": "https://aclanthology.org/2026.findings-emnlp.523.pdf"
     },
     {
-      "claim": "All 18 model–domain improvements and macro averages",
-      "location": "Table 1, p.6",
-      "source": "https://arxiv.org/abs/2606.01993"
+      "claim": "Claude Sonnet 4.6 exhausts 60 steps seeking wood on the stick task without skills. With MMG2Skill it identifies 32 bamboo, uses the vertical recipe, collects the output at step 29 and reports an empty grid and stick in inventory at step 30.",
+      "location": "§4.2, p. 10966 and Appendix G.3, pp. 10987–10988, craft_item:stick_zero, vanilla steps 1–2 and budget annotation, MMG2Skill steps 1–3 and 29–30.",
+      "source": "https://aclanthology.org/2026.findings-emnlp.523.pdf"
     },
     {
-      "claim": "Raw-guide/extraction/revision ablation",
-      "location": "Table 2, p.6",
-      "source": "https://arxiv.org/abs/2606.01993"
+      "claim": "The model parameters stay fixed. The skill represents the procedure, applicability, expected state and recovery. Actions depend on the task, recent history and current skills. The final paper’s three-stage diagram connects construction, execution and revision through a shared skill cache.",
+      "location": "§3.1, equation 1, p. 10964 and §3.2, Figure 3 and equations 2–5, p. 10965. The displayed asset is attributed separately to arXiv Figure 3.",
+      "source": "https://aclanthology.org/2026.findings-emnlp.523.pdf"
     },
     {
-      "claim": "Early-stop precision, recall and cost savings",
-      "location": "§4.5; Table 3, p.7; Figure 5, p.8",
-      "source": "https://arxiv.org/abs/2606.01993"
+      "claim": "Each model performs construction, execution, analysis and revision itself. The analyzer reads the task and visible trajectory in chunks with a rolling summary, without the skill, hidden state or grade. The reviser receives the original guide, current skills and complete diagnosis history.",
+      "location": "§4.1, p. 10966, Appendix B.1, Algorithm 2, pp. 10973–10974, Appendix B.4, Table 5, p. 10975 and Appendices H.2–H.3, pp. 10989–10991.",
+      "source": "https://aclanthology.org/2026.findings-emnlp.523.pdf"
+    },
+    {
+      "claim": "Minecraft keeps the task instruction and item set fixed across attempts while randomizing inventory slot positions.",
+      "location": "Appendix B.3, MMG2Skill-Game attempt protocol, pp. 10974–10975.",
+      "source": "https://aclanthology.org/2026.findings-emnlp.523.pdf"
+    },
+    {
+      "claim": "In the Sonnet GIMP case the requested crop removes the top 20% of cola.png. The first attempt scores 0 without producing cropped.png. The revision expands an existing wait instruction to mention 2–4 minutes and the returning shell prompt, then checks file existence and nonzero size. The next attempt scores 1.0.",
+      "location": "Appendix G.1, pp. 10984–10985, multi_apps/91190194, task instruction and run-gimp-crop-command skill changes.",
+      "source": "https://aclanthology.org/2026.findings-emnlp.523.pdf"
+    },
+    {
+      "claim": "The main evaluation selects 130 tasks with outcomes inferable from visible evidence, comprising 40 OSWorld tasks, 30 OpenHA Minecraft tasks in MineStudio and 60 RLCard hands, with 30 Doudizhu and 30 Mahjong. Minecraft has 10 mining, 10 crafting and 10 smelting tasks.",
+      "location": "§2.1, pp. 10963–10964, Table 4, p. 10975 and Appendix C.2, Table 7, pp. 10976–10977.",
+      "source": "https://aclanthology.org/2026.findings-emnlp.523.pdf"
+    },
+    {
+      "claim": "Task-relevant public guides are supplied ahead of execution. Benchmark solution traces, gold action sequences and hidden labels are excluded. Guide retrieval and source filtering are outside the study.",
+      "location": "§§2.2–2.3, p. 10964, Limitations, p. 10970 and Appendix C.1, pp. 10975–10976.",
+      "source": "https://aclanthology.org/2026.findings-emnlp.523.pdf"
+    },
+    {
+      "claim": "The main representation generally uses HTML and image assets. The Minecraft HTML extractor receives text only, with 0.0 images per task after filtering redundant wiki icons. The execution example still uses the visible crafting interface.",
+      "location": "§2.2, p. 10964, Appendix C.1, Table 6 and MMG2Skill-Game HTML images, p. 10976 and Appendix G.3, pp. 10987–10988.",
+      "source": "https://aclanthology.org/2026.findings-emnlp.523.pdf"
+    },
+    {
+      "claim": "Sonnet’s essay submission trace includes a ZIP listing with a DOCX and PDF. The analyzer reports likely success while the offline judge assigns 0. The account says the trace did not verify all requirements.",
+      "location": "§4.5, p. 10968 and Appendix G.2, pp. 10985–10987, multi_apps/8df7e444, step 4 and analyzer diagnosis.",
+      "source": "https://aclanthology.org/2026.findings-emnlp.523.pdf"
+    },
+    {
+      "claim": "Table 2 reports the six-model domain means in the order vanilla, raw guide, extraction alone and full MMG2Skill. GUI scores are 42.74, 42.79, 51.08 and 55.67. Game scores are 43.89, 42.22, 43.89 and 66.11. Strategy scores are 46.67, 45.14, 47.92 and 61.67. Higher is better. Extraction alone uses attempt 1.",
+      "location": "§2.3, p. 10964, §4.1, p. 10966 and §4.3, Tables 1–2, p. 10967.",
+      "source": "https://aclanthology.org/2026.findings-emnlp.523.pdf"
+    },
+    {
+      "claim": "The direct feedback control appends previous diagnoses to raw guides and omits both skill construction and refinement. It shares the analyzer, five-attempt budget and stopping rule. At N = 5 the reported cumulative success rate gaps favor MMG2Skill on Game by 16.67 points for Kimi-K2.6 and 6.67 for Qwen3.6-Plus. The authors suggest concrete changes to state checks, crafting order and recovery help explain the gaps.",
+      "location": "§4.3, p. 10967, Appendix E.4, p. 10980 and Figure 10, p. 10982, bottom two panels. Game has 60 steps per attempt in Table 4, p. 10975.",
+      "source": "https://aclanthology.org/2026.findings-emnlp.523.pdf"
+    },
+    {
+      "claim": "The final paper plots GPT-5.5 and Qwen3.6-Plus over attempts 1–5 in GUI, Game and Strategy. The left axis measures mean score in percent and the right axis measures cumulative likely_success triggers. The expanded plots separate latest-attempt and early-stop scores.",
+      "location": "§4.4, p. 10967, Figure 4, p. 10968, Figure 5, p. 10969 and Appendix E.1, Figure 7, p. 10980. The displayed asset is attributed separately to arXiv Figure 4.",
+      "source": "https://aclanthology.org/2026.findings-emnlp.523.pdf"
+    },
+    {
+      "claim": "For GUI with HTML guides at N = 5, GPT-5.5 scores 57.24% under early stopping and 49.74% on the final attempt. Gemini-3.1-Pro-Preview scores 35.00% and 39.99% respectively.",
+      "location": "Appendix D.1, Table 8, p. 10978, GUI rows and HTML full-run and early-stop columns.",
+      "source": "https://aclanthology.org/2026.findings-emnlp.523.pdf"
+    },
+    {
+      "claim": "The separate No-Limit Hold’em diagnostic uses 150 hands. Private opponent cards may remain unseen. The HTML likely_success trigger rate is 74.2%, with 9.9% precision for positive payoff.",
+      "location": "§2.1, p. 10964, Table 4, p. 10975 and Appendix E.5.2, Tables 12–13, pp. 10981–10982.",
+      "source": "https://aclanthology.org/2026.findings-emnlp.523.pdf"
+    },
+    {
+      "claim": "Findings of the Association for Computational Linguistics, EMNLP 2026, pp. 10962–10992. The final record lists Han Li twice.",
+      "location": "ACL Anthology, bibliographic record 2026.findings-emnlp.523, citation and page range.",
+      "source": "https://aclanthology.org/2026.findings-emnlp.523/"
+    },
+    {
+      "claim": "The original diagrams show the skill revision loop and per-attempt scores alongside cumulative trigger rates. Numerical results in this article use the final publication.",
+      "location": "Figures 3 and 4. Compare Figures 3 and 4 in the final Findings paper.",
+      "source": "https://arxiv.org/html/2606.01993v1"
     }
   ],
-  "status": "complete"
+  "status": "complete",
+  "schematic": {
+    "src": "images/explainers/mmg2skill-editorial-plate.webp",
+    "alt": "A field notebook folds into a small workbench scene, connecting written instructions with wood and a craftable stick.",
+    "caption": "AI-generated editorial illustration. A field guide becomes useful to an agent when instructions can be tied to observable progress. The paper-to-workbench illustration is a metaphor for turning prose into checks and actions, not a frame from Minecraft.",
+    "sourceLabel": "Original research source",
+    "sourceUrl": "https://aclanthology.org/2026.findings-emnlp.523/"
+  }
 }
